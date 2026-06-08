@@ -1,0 +1,33 @@
+import axios from 'axios';
+
+const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000';
+
+export const getPeajesStats = async (params) => {
+    try {
+        const response = await axios.get(`${API_URL}/api/v1/peajes/stats`, { params });
+        return response.data;
+    } catch (error) {
+        console.error('Error fetching peajes stats:', error);
+        throw error;
+    }
+};
+
+export const getPeajesEmpresas = async (params = {}) => {
+    try {
+        const response = await axios.get(`${API_URL}/api/v1/peajes/empresas`, { params });
+        return response.data;
+    } catch (error) {
+        console.error('Error fetching peajes empresas:', error);
+        throw error;
+    }
+};
+
+export const getPeajesRegistros = async (params) => {
+    try {
+        const response = await axios.get(`${API_URL}/api/v1/peajes/registros`, { params });
+        return response.data;
+    } catch (error) {
+        console.error('Error fetching peajes registros:', error);
+        throw error;
+    }
+};

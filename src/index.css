@@ -1,0 +1,309 @@
+@import url('https://fonts.googleapis.com/css2?family=Manrope:wght@400;700;800&family=Inter:wght@400;500;600&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap');
+@import "tailwindcss";
+
+:root {
+  --bg-primary: #f8fafc;
+  --bg-secondary: #f1f5f9;
+  --text-primary: #0f172a;
+  --text-secondary: #64748b;
+  --border-color: #e2e8f0;
+  --card-bg: #ffffff;
+  --sidebar-active: #005ea4;
+  --sidebar-active-text: #ffffff;
+  --chart-grid: #f1f5f9;
+  --brand-primary: #005ea4;
+  --brand-secondary: #3b82f6;
+  --accent-pink: #f472b6;
+  --accent-indigo: #6366f1;
+  --glass-bg: rgba(255, 255, 255, 0.75);
+  --glass-border: rgba(59, 130, 246, 0.08);
+
+  /* Gradients */
+  --grad-blue: linear-gradient(135deg, #3b82f6 0%, #1d4ed8 100%);
+  --grad-emerald: linear-gradient(135deg, #10b981 0%, #059669 100%);
+  --grad-amber: linear-gradient(135deg, #f59e0b 0%, #d97706 100%);
+  --grad-rose: linear-gradient(135deg, #f43f5e 0%, #be123c 100%);
+}
+
+[data-theme="dark"] {
+  --bg-primary: #080c14;
+  --bg-secondary: #0d121f;
+  --text-primary: #f8fafc;
+  --text-secondary: #94a3b8;
+  --border-color: #1e293b;
+  --card-bg: #111827;
+  --sidebar-active: #3b82f6;
+  --sidebar-active-text: #ffffff;
+  --chart-grid: #1e293b;
+  --brand-primary: #60a5fa;
+  --brand-secondary: #3b82f6;
+  --glass-bg: rgba(17, 24, 39, 0.7);
+  --glass-border: rgba(255, 255, 255, 0.06);
+}
+
+html {
+  font-size: 90%;
+}
+
+body {
+  font-family: 'Inter', system-ui, -apple-system, sans-serif;
+  background-color: var(--bg-primary);
+  color: var(--text-primary);
+  transition: background-color 0.3s, color 0.3s;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+.material-symbols-outlined {
+  font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+  vertical-align: middle;
+}
+
+.ambient-shadow {
+  box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.03), 0 8px 10px -6px rgba(0, 0, 0, 0.02);
+}
+
+.premium-card {
+  background: var(--card-bg);
+  border: 1px solid var(--border-color);
+  border-radius: 1.25rem;
+  box-shadow: 0 4px 12px -2px rgba(0, 0, 0, 0.02), 0 2px 4px -1px rgba(0, 0, 0, 0.01);
+  transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+  position: relative;
+  overflow: hidden;
+}
+
+.premium-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 12px 24px -8px rgba(0, 0, 0, 0.08);
+  border-color: var(--brand-secondary) !important;
+}
+
+.glass-card {
+  background: var(--glass-bg);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid var(--glass-border);
+  border-radius: 1.25rem;
+  box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.04);
+}
+
+/* Global Input and Form Focus styles */
+input, select, textarea {
+  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+input:focus, select:focus, textarea:focus {
+  border-color: var(--brand-secondary) !important;
+  box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.15) !important;
+  outline: none !important;
+}
+
+/* Global Table style overrides for premium clean styling */
+table {
+  border-collapse: separate;
+  border-spacing: 0;
+  width: 100%;
+}
+
+th {
+  background-color: var(--bg-secondary) !important;
+  color: var(--text-secondary) !important;
+  font-weight: 750 !important;
+  text-transform: uppercase;
+  font-size: 0.68rem !important;
+  letter-spacing: 0.06em;
+  border-bottom: 1px solid var(--border-color) !important;
+  padding: 0.85rem 1.25rem !important;
+}
+
+td {
+  border-bottom: 1px solid var(--border-color) !important;
+  padding: 0.85rem 1.25rem !important;
+  color: var(--text-primary);
+  font-size: 0.88rem;
+  transition: all 0.2s ease;
+}
+
+tr:last-child td {
+  border-bottom: none !important;
+}
+
+/* Global Buttons & Micro-interactions */
+button {
+  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+button:active {
+  transform: scale(0.97);
+}
+
+.animate-in {
+  animation: fadeIn 0.4s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-slide-up {
+  animation: slideUp 0.5s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes slideUp {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes pulse-soft {
+  0%, 100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.85;
+    transform: scale(0.98);
+  }
+}
+
+/* Custom Scrollbar - Sleek & Overlay style */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.2);
+  border-radius: 999px;
+  transition: all 0.2s ease;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(148, 163, 184, 0.4);
+}
+
+.star-rating-animate {
+  transition: all 0.2s ease;
+}
+
+.star-rating-animate:hover {
+  transform: scale(1.2);
+  filter: drop-shadow(0 0 4px rgba(245, 158, 11, 0.6));
+}
+
+/* Table Row Hover animations */
+.hover-row {
+  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.hover-row td:first-child {
+  border-left: 3px solid transparent;
+  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.hover-row:hover {
+  background-color: var(--bg-secondary) !important;
+  transform: translateX(3px);
+}
+
+.hover-row:hover td:first-child {
+  border-left: 3px solid var(--brand-secondary) !important;
+}
+
+.ghost-border:focus {
+  border-color: var(--brand-secondary) !important;
+  box-shadow: 0 0 0 4px rgba(59, 130, 246, 0.1) !important;
+}
+
+[data-theme="dark"] .hover-row:hover {
+  background-color: rgba(255, 255, 255, 0.02) !important;
+}
+
+/* Sidebar hover transitions and translations */
+aside nav a {
+  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1) !important;
+}
+
+aside nav a:not(.active):hover {
+  transform: translateX(4px);
+  background-color: var(--bg-primary) !important;
+  color: var(--text-primary) !important;
+}
+
+/* Top-level active menu uses premium blue gradient and subtle glow */
+aside nav a.active {
+  background: var(--grad-blue) !important;
+  box-shadow: 0 4px 12px rgba(59, 130, 246, 0.25) !important;
+}
+
+/* Submenu active links get left accent indicator and subtle background */
+aside nav div div a.active {
+  background: rgba(59, 130, 246, 0.08) !important;
+  color: var(--brand-secondary) !important;
+  box-shadow: none !important;
+  border-left: 3px solid var(--brand-secondary) !important;
+  border-radius: 0.5rem !important;
+  padding-left: 1.25rem !important;
+}
+
+/* Highlight elements under mouse: inputs, selects, cards */
+input:hover, select:hover, textarea:hover {
+  border-color: rgba(59, 130, 246, 0.4) !important;
+}
+
+.premium-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 12px 24px -8px rgba(59, 130, 246, 0.2);
+  border-color: var(--brand-secondary) !important;
+}
+
+[data-theme="dark"] .premium-card:hover {
+  box-shadow: 0 12px 28px -8px rgba(59, 130, 246, 0.35);
+  border-color: var(--brand-secondary) !important;
+}
+
+/* Taller Comparativa Table Styles */
+.comparativa-table th {
+  padding: 6px 8px !important;
+  font-size: 0.65rem !important;
+  text-transform: uppercase !important;
+  letter-spacing: 0.05em !important;
+  text-align: center !important;
+  background-color: var(--bg-secondary) !important;
+  color: var(--text-secondary) !important;
+}
+
+.comparativa-table td {
+  padding: 6px 8px !important;
+  font-size: 0.7rem !important;
+  text-align: center !important;
+  color: var(--text-primary) !important;
+}
+
+.comparativa-table th:first-child,
+.comparativa-table td:first-child {
+  text-align: left !important;
+  font-weight: 800 !important;
+}
+
+.comparativa-table th:last-child,
+.comparativa-table td:last-child {
+  text-align: right !important;
+  font-weight: 800 !important;
+}

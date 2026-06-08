@@ -1,0 +1,10 @@
+node_modules
+dist
+.git
+.gitignore
+.vscode
+README.md
+Dockerfile
+.dockerignore
+npm-debug.log
+bitacora_trabajo.txt
