@@ -396,138 +396,6 @@ const CombustibleBusDetalle = () => {
             )}
           </div>
         </div>
-
-        {/* Dynamic Breakdown Section (Desglose de OperaciÃ³n) */}
-        <AnimatePresence mode="wait">
-          {selectedEvent ? (
-            <motion.div 
-              key={selectedEvent.id_carga}
-              initial={{ opacity: 0, y: 30 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -30 }}
-              className="chart-card overflow-hidden border border-[var(--border-color)] shadow-xl bg-[var(--card-bg)] mt-8"
-            >
-              {/* Detail Header */}
-              <div className="p-8 border-b border-[var(--border-color)] bg-[var(--bg-secondary)] flex justify-between items-center">
-                <div>
-                  <h3 className="text-xl font-black text-[var(--text-primary)] tracking-tight">Desglose de Operación del Registro</h3>
-                  <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mt-1">Carga realizada el {selectedEvent.fecha}</p>
-                </div>
-                <button 
-                  onClick={() => setSelectedEvent(null)}
-                  className="px-4 py-2 rounded-xl bg-[var(--bg-secondary)] border border-[var(--border-color)] hover:bg-black/5 text-[var(--text-secondary)] transition-all text-[10px] font-black uppercase tracking-widest"
-                >
-                  Cerrar Detalle
-                </button>
-              </div>
-
-              <div className="p-8">
-                {/* Statistics Cards */}
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-10">
-                  <div className="p-5 rounded-2xl bg-blue-50 border border-blue-100 dark:bg-blue-950/20 dark:border-blue-900/30 text-blue-900 dark:text-blue-200">
-                    <p className="text-[10px] font-black text-blue-600 dark:text-blue-400 uppercase tracking-widest mb-1 text-center">Rendimiento Real</p>
-                    <p className="text-2xl font-black text-blue-900 dark:text-blue-100 text-center">
-                      {selectedEvent.rendimiento_valido ? selectedEvent.real.toFixed(2) : 'Revisar'}
-                      {selectedEvent.rendimiento_valido && <span className="text-xs font-bold opacity-50"> Km/L</span>}
-                    </p>
-                  </div>
-                  <div className="p-5 rounded-2xl bg-orange-50 border border-orange-100 dark:bg-orange-950/20 dark:border-orange-900/30 text-orange-900 dark:text-orange-200">
-                    <p className="text-[10px] font-black text-orange-600 dark:text-orange-400 uppercase tracking-widest mb-1 text-center">Litros Consumidos</p>
-                    <p className="text-2xl font-black text-orange-900 dark:text-orange-100 text-center">{selectedEvent.litros.toFixed(1)} <span className="text-xs font-bold opacity-50">L</span></p>
-                  </div>
-                  <div className="p-5 rounded-2xl bg-emerald-600/10 border border-emerald-500/20 flex flex-col items-center justify-center">
-                    <p className="text-[10px] font-black text-emerald-400 uppercase tracking-widest mb-1">Estado</p>
-                    {(() => {
-                      const isInvalid = !selectedEvent.rendimiento_valido;
-                      const isOptimal = selectedEvent.real > 3;
-                      return (
-                        <span className={`px-4 py-1.5 rounded-xl text-[11px] font-black uppercase tracking-widest ${
-                          isInvalid ? 'bg-red-500 text-white' : (isOptimal ? 'bg-green-500 text-white' : 'bg-orange-500 text-white')
-                        }`}>
-                          {isInvalid ? 'Revisar dato' : (isOptimal ? 'Eficiente' : 'Alerta')}
-                        </span>
-                      );
-                    })()}
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-10">
-                  {/* Routes Section */}
-                  <div>
-                    <div className="flex items-center gap-2 mb-6 border-l-4 border-blue-600 pl-4">
-                      <MapPin size={18} className="text-blue-500" />
-                      <h4 className="text-sm font-black text-[var(--text-primary)] uppercase tracking-widest">Rutas Realizadas</h4>
-                    </div>
-                    <div className="flex flex-wrap gap-3">
-                      {selectedEvent.rutas_dia?.split(/[,;]+/).map((ruta, idx) => (
-                        <div key={idx} className="px-5 py-3 rounded-2xl bg-gray-50 border border-gray-100 dark:bg-slate-900/50 dark:border-slate-800 text-[12px] font-bold text-gray-700 dark:text-slate-300 flex items-center gap-3">
-                          <div className="w-2 h-2 rounded-full bg-blue-600 shadow-[0_0_8px_rgba(37,99,235,0.2)]" />
-                          {ruta.trim()}
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-
-                  {/* Trips List */}
-                  <div>
-                    <div className="flex items-center gap-2 mb-6 border-l-4 border-purple-600 pl-4">
-                      <Activity size={18} className="text-purple-500" />
-                      <h4 className="text-sm font-black text-[var(--text-primary)] uppercase tracking-widest">Historial de Viajes</h4>
-                    </div>
-                    <div className="space-y-4 max-h-[400px] overflow-y-auto pr-2 custom-scrollbar">
-                      {selectedEvent.viajes && selectedEvent.viajes.length > 0 ? (
-                        selectedEvent.viajes.map((viaje, idx) => (
-                          <div key={idx} className="p-5 rounded-2xl bg-gray-50 border border-gray-100 dark:bg-slate-900/50 dark:border-slate-800 hover:border-blue-500/40 transition-all group relative overflow-hidden">
-                            <div className="flex justify-between items-start mb-5">
-                              <div className="flex items-center gap-3">
-                                <div className="w-10 h-10 rounded-xl bg-blue-500/10 flex items-center justify-center text-blue-600">
-                                  <Clock size={16} />
-                                </div>
-                                <div>
-                                   <span className="text-lg font-black text-[var(--text-primary)]">{viaje.distancia_ruta || 0} <span className="text-xs font-bold opacity-40">Km</span></span>
-                                   <p className="text-[10px] font-medium text-gray-500 uppercase tracking-tighter">
-                                     {viaje.ruta || 'Ruta no especificada'} 
-                                     {viaje.fecha_hora_salida && ` â€¢ ${new Date(viaje.fecha_hora_salida).toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' })} hrs`}
-                                   </p>
-                                </div>
-                              </div>
-                            </div>
-                            
-                            <div className="grid grid-cols-2 gap-6">
-                              <div className="flex items-center gap-3">
-                                <div className="w-8 h-8 rounded-lg bg-[var(--bg-secondary)] border border-[var(--border-color)] flex items-center justify-center text-[var(--text-secondary)]">
-                                  <User size={14} />
-                                </div>
-                                <div className="flex flex-col">
-                                  <span className="text-[10px] text-blue-600 font-black uppercase tracking-tighter">Conductor</span>
-                                  <span className="text-[12px] text-gray-800 font-bold">{viaje.conductor1 || 'No asignado'}</span>
-                                </div>
-                              </div>
-                            </div>
-                          </div>
-                        ))
-                      ) : (
-                        <div className="p-12 text-center bg-gray-50 rounded-3xl border-2 border-dashed border-gray-100">
-                          <p className="text-sm font-bold text-gray-500">No hay registros de viajes detallados.</p>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </motion.div>
-          ) : (
-            <motion.div 
-              key="placeholder"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              className="chart-card p-16 flex flex-col items-center justify-center text-gray-500 bg-gray-50 border-2 border-dashed border-gray-100 rounded-3xl group hover:border-blue-500/20 transition-all mt-8"
-            >
-              <h4 className="text-xl font-black text-gray-400 tracking-tight mb-2">Monitor de Auditoria Operativa</h4>
-              <p className="text-sm font-medium text-gray-500 max-w-sm text-center">Seleccione un registro para realizar el desglose detallado de esa jornada.</p>
-            </motion.div>
-          )}
-        </AnimatePresence>
       </div>
 
       <div className="chart-card">
@@ -603,6 +471,138 @@ const CombustibleBusDetalle = () => {
           )}
         </div>
       </div>
+
+      {/* Dynamic Breakdown Section (Desglose de OperaciÃ³n) */}
+      <AnimatePresence mode="wait">
+        {selectedEvent ? (
+          <motion.div 
+            key={selectedEvent.id_carga}
+            initial={{ opacity: 0, y: 30 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -30 }}
+            className="chart-card overflow-hidden border border-[var(--border-color)] shadow-xl bg-[var(--card-bg)] mt-8"
+          >
+            {/* Detail Header */}
+            <div className="p-8 border-b border-[var(--border-color)] bg-[var(--bg-secondary)] flex justify-between items-center">
+              <div>
+                <h3 className="text-xl font-black text-[var(--text-primary)] tracking-tight">Desglose de Operación del Registro</h3>
+                <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mt-1">Carga realizada el {selectedEvent.fecha}</p>
+              </div>
+              <button 
+                onClick={() => setSelectedEvent(null)}
+                className="px-4 py-2 rounded-xl bg-[var(--bg-secondary)] border border-[var(--border-color)] hover:bg-black/5 text-[var(--text-secondary)] transition-all text-[10px] font-black uppercase tracking-widest"
+              >
+                Cerrar Detalle
+              </button>
+            </div>
+
+            <div className="p-8">
+              {/* Statistics Cards */}
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-10">
+                <div className="p-5 rounded-2xl bg-blue-50 border border-blue-100 dark:bg-blue-950/20 dark:border-blue-900/30 text-blue-900 dark:text-blue-200">
+                  <p className="text-[10px] font-black text-blue-600 dark:text-blue-400 uppercase tracking-widest mb-1 text-center">Rendimiento Real</p>
+                  <p className="text-2xl font-black text-blue-900 dark:text-blue-100 text-center">
+                    {selectedEvent.rendimiento_valido ? selectedEvent.real.toFixed(2) : 'Revisar'}
+                    {selectedEvent.rendimiento_valido && <span className="text-xs font-bold opacity-50"> Km/L</span>}
+                  </p>
+                </div>
+                <div className="p-5 rounded-2xl bg-orange-50 border border-orange-100 dark:bg-orange-950/20 dark:border-orange-900/30 text-orange-900 dark:text-orange-200">
+                  <p className="text-[10px] font-black text-orange-600 dark:text-orange-400 uppercase tracking-widest mb-1 text-center">Litros Consumidos</p>
+                  <p className="text-2xl font-black text-orange-900 dark:text-orange-100 text-center">{selectedEvent.litros.toFixed(1)} <span className="text-xs font-bold opacity-50">L</span></p>
+                </div>
+                <div className="p-5 rounded-2xl bg-emerald-600/10 border border-emerald-500/20 flex flex-col items-center justify-center">
+                  <p className="text-[10px] font-black text-emerald-400 uppercase tracking-widest mb-1">Estado</p>
+                  {(() => {
+                    const isInvalid = !selectedEvent.rendimiento_valido;
+                    const isOptimal = selectedEvent.real > 3;
+                    return (
+                      <span className={`px-4 py-1.5 rounded-xl text-[11px] font-black uppercase tracking-widest ${
+                        isInvalid ? 'bg-red-500 text-white' : (isOptimal ? 'bg-green-500 text-white' : 'bg-orange-500 text-white')
+                      }`}>
+                        {isInvalid ? 'Revisar dato' : (isOptimal ? 'Eficiente' : 'Alerta')}
+                      </span>
+                    );
+                  })()}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-10">
+                {/* Routes Section */}
+                <div>
+                  <div className="flex items-center gap-2 mb-6 border-l-4 border-blue-600 pl-4">
+                    <MapPin size={18} className="text-blue-500" />
+                    <h4 className="text-sm font-black text-[var(--text-primary)] uppercase tracking-widest">Rutas Realizadas</h4>
+                  </div>
+                  <div className="flex flex-wrap gap-3">
+                    {selectedEvent.rutas_dia?.split(/[,;]+/).map((ruta, idx) => (
+                      <div key={idx} className="px-5 py-3 rounded-2xl bg-gray-50 border border-gray-100 dark:bg-slate-900/50 dark:border-slate-800 text-[12px] font-bold text-gray-700 dark:text-slate-300 flex items-center gap-3">
+                        <div className="w-2 h-2 rounded-full bg-blue-600 shadow-[0_0_8px_rgba(37,99,235,0.2)]" />
+                        {ruta.trim()}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Trips List */}
+                <div>
+                  <div className="flex items-center gap-2 mb-6 border-l-4 border-purple-600 pl-4">
+                    <Activity size={18} className="text-purple-500" />
+                    <h4 className="text-sm font-black text-[var(--text-primary)] uppercase tracking-widest">Historial de Viajes</h4>
+                  </div>
+                  <div className="space-y-4 max-h-[400px] overflow-y-auto pr-2 custom-scrollbar">
+                    {selectedEvent.viajes && selectedEvent.viajes.length > 0 ? (
+                      selectedEvent.viajes.map((viaje, idx) => (
+                        <div key={idx} className="p-5 rounded-2xl bg-gray-50 border border-gray-100 dark:bg-slate-900/50 dark:border-slate-800 hover:border-blue-500/40 transition-all group relative overflow-hidden">
+                          <div className="flex justify-between items-start mb-5">
+                            <div className="flex items-center gap-3">
+                              <div className="w-10 h-10 rounded-xl bg-blue-500/10 flex items-center justify-center text-blue-600">
+                                <Clock size={16} />
+                              </div>
+                              <div>
+                                 <span className="text-lg font-black text-[var(--text-primary)]">{viaje.distancia_ruta || 0} <span className="text-xs font-bold opacity-40">Km</span></span>
+                                 <p className="text-[10px] font-medium text-gray-500 uppercase tracking-tighter">
+                                   {viaje.ruta || 'Ruta no especificada'} 
+                                   {viaje.fecha_hora_salida && ` • ${new Date(viaje.fecha_hora_salida).toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' })} hrs`}
+                                 </p>
+                              </div>
+                            </div>
+                          </div>
+                          
+                          <div className="grid grid-cols-2 gap-6">
+                            <div className="flex items-center gap-3">
+                              <div className="w-8 h-8 rounded-lg bg-[var(--bg-secondary)] border border-[var(--border-color)] flex items-center justify-center text-[var(--text-secondary)]">
+                                <User size={14} />
+                              </div>
+                              <div className="flex flex-col">
+                                <span className="text-[10px] text-blue-600 font-black uppercase tracking-tighter">Conductor</span>
+                                <span className="text-[12px] text-gray-800 font-bold">{viaje.conductor1 || 'No asignado'}</span>
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+                      ))
+                    ) : (
+                      <div className="p-12 text-center bg-gray-50 rounded-3xl border-2 border-dashed border-gray-100">
+                        <p className="text-sm font-bold text-gray-500">No hay registros de viajes detallados.</p>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
+            </div>
+          </motion.div>
+        ) : (
+          <motion.div 
+            key="placeholder"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            className="chart-card p-16 flex flex-col items-center justify-center text-gray-500 bg-gray-50 border-2 border-dashed border-gray-100 rounded-3xl group hover:border-blue-500/20 transition-all mt-8"
+          >
+            <h4 className="text-xl font-black text-gray-400 tracking-tight mb-2">Monitor de Auditoria Operativa</h4>
+            <p className="text-sm font-medium text-gray-500 max-w-sm text-center">Seleccione un registro para realizar el desglose detallado de esa jornada.</p>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 };

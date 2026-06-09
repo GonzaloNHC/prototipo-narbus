@@ -4,8 +4,7 @@ import {
   Search, Store, UserRound, Wallet
 } from 'lucide-react';
 import {
-  Bar, BarChart, CartesianGrid, Cell, Pie, PieChart, ResponsiveContainer,
-  Tooltip, XAxis, YAxis
+  Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis
 } from 'recharts';
 import { useTheme } from '../../../context/ThemeContext';
 import { getBancos, getCaja, getSibusGastosIngresos } from '../services/finanzasService';
@@ -254,7 +253,8 @@ const FinanzasGastosSibus = () => {
   const agencyChartData = useMemo(() => {
     const map = new Map();
     filteredRecords.forEach((item) => {
-      const key = item.agencia || 'Sin agencia';
+      if (!item.agencia || item.agencia === 'Sin agencia') return;
+      const key = item.agencia;
       map.set(key, (map.get(key) || 0) + parseAmount(item.monto));
     });
     return [...map.entries()]
@@ -270,8 +270,6 @@ const FinanzasGastosSibus = () => {
       return String(b.hora || '').localeCompare(String(a.hora || ''));
     });
   }, [filteredRecords]);
-
-  const chartColors = ['#818cf8', '#34d399', '#fb7185', '#fb923c', '#38bdf8', '#a78bfa', '#fbbf24', '#2dd4bf'];
 
   return (
     <div
@@ -462,14 +460,20 @@ const FinanzasGastosSibus = () => {
               <div className="flex h-full items-center justify-center"><Loader2 className="animate-spin text-blue-500" size={30} /></div>
             ) : conceptChartData.length ? (
               <ResponsiveContainer width="100%" height="100%">
-                <PieChart>
-                  <Pie data={conceptChartData} dataKey="value" nameKey="name" innerRadius={66} outerRadius={104} paddingAngle={4}>
-                    {conceptChartData.map((entry, index) => (
-                      <Cell key={entry.name} fill={chartColors[index % chartColors.length]} />
-                    ))}
-                  </Pie>
+                <BarChart data={conceptChartData} margin={{ top: 8, right: 10, left: 6, bottom: 52 }}>
+                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={isDarkMode ? 'rgba(255,255,255,0.06)' : '#eef2f7'} />
+                  <XAxis
+                    dataKey="name"
+                    interval={0}
+                    angle={-35}
+                    textAnchor="end"
+                    height={66}
+                    tick={{ fill: 'var(--text-secondary)', fontSize: 10 }}
+                  />
+                  <YAxis tick={{ fill: 'var(--text-secondary)', fontSize: 10 }} tickFormatter={(value) => `$${Math.round(value / 1000)}k`} />
                   <Tooltip formatter={(value, name) => [formatCurrency(value), name]} contentStyle={{ background: isDarkMode ? '#0f172a' : '#fff', border: '1px solid var(--border-color)', borderRadius: 12, color: 'var(--text-primary)' }} />
-                </PieChart>
+                  <Bar dataKey="value" name="Monto" fill="#34d399" radius={[8, 8, 0, 0]} />
+                </BarChart>
               </ResponsiveContainer>
             ) : (
               <div className="flex h-full items-center justify-center text-sm font-semibold text-[var(--text-secondary)]">Sin conceptos disponibles</div>

@@ -136,77 +136,165 @@ const SummaryCard = ({ icon: Icon, label, value, unit, color }) => (
   </div>
 );
 
-const ComparisonTable = ({ rows, selectedBus, onSelectBus }) => (
-  <div style={CARD}>
-    <div style={{ display: 'flex', justifyContent: 'space-between', gap: '1rem', alignItems: 'center', marginBottom: '1rem' }}>
-      <div>
-        <h3 style={{ margin: 0, color: 'var(--text-primary)', fontSize: '1rem', fontWeight: 900 }}>Comparacion por bus</h3>
-        <p style={{ margin: '0.2rem 0 0', color: 'var(--text-secondary)', fontSize: '0.75rem', fontWeight: 700 }}>Actual y anterior quedan en la misma fila.</p>
-      </div>
-      <span style={{ color: '#2563eb', fontSize: '0.8rem', fontWeight: 900 }}>{rows.length} buses</span>
-    </div>
-
-    <div style={{ overflowX: 'auto' }}>
-      <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 1180 }}>
-        <thead>
-          <tr style={{ borderBottom: '1px solid var(--border-color)' }}>
-            {['Bus', 'Actual cargas', 'Actual litros', 'Actual km', 'Actual km/l', 'Anterior cargas', 'Anterior litros', 'Anterior km', 'Anterior km/l', 'Dif litros', 'Dif km', 'Dif km/l', 'Detalle'].map(header => (
-              <th key={header} style={{ textAlign: header === 'Bus' ? 'left' : 'right', padding: '0.65rem', color: 'var(--text-secondary)', fontSize: '0.68rem', fontWeight: 900, textTransform: 'uppercase', whiteSpace: 'nowrap' }}>
-                {header}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map(row => (
-            <tr
-              key={row.bus}
-              className="hover-row"
-              style={{
-                borderBottom: '1px solid var(--border-color)',
-                background: selectedBus === row.bus ? 'rgba(37, 99, 235, 0.08)' : 'transparent',
+const ComparisonTable = ({
+  rows,
+  totalRows,
+  selectedBus,
+  onSelectBus,
+  onVerClick,
+  busSearchTerm,
+  setBusSearchTerm,
+  currentPage,
+  setCurrentPage,
+}) => {
+  const totalPages = Math.ceil(totalRows / 15);
+  return (
+    <div style={CARD}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', gap: '1rem', alignItems: 'center', marginBottom: '1rem', flexWrap: 'wrap' }}>
+        <div>
+          <h3 style={{ margin: 0, color: 'var(--text-primary)', fontSize: '1rem', fontWeight: 900 }}>Comparacion por bus</h3>
+          <p style={{ margin: '0.2rem 0 0', color: 'var(--text-secondary)', fontSize: '0.75rem', fontWeight: 700 }}>Actual y anterior quedan en la misma fila.</p>
+        </div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '1rem', flexWrap: 'wrap' }}>
+          <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
+            <Search size={16} style={{ position: 'absolute', left: '0.75rem', color: 'var(--text-secondary)' }} />
+            <input
+              type="text"
+              placeholder="Buscar bus..."
+              value={busSearchTerm}
+              onChange={(e) => {
+                setBusSearchTerm(e.target.value);
+                setCurrentPage(1);
               }}
-            >
-              <td style={{ padding: '0.7rem', textAlign: 'left', color: 'var(--text-primary)', fontWeight: 900, whiteSpace: 'nowrap' }}>Bus {row.bus}</td>
-              <td style={{ padding: '0.7rem', textAlign: 'right', color: 'var(--text-primary)' }}>{row.current.cargas}</td>
-              <td style={{ padding: '0.7rem', textAlign: 'right', color: 'var(--text-primary)' }}>{fmt(row.current.litros)} L</td>
-              <td style={{ padding: '0.7rem', textAlign: 'right', color: 'var(--text-primary)' }}>{fmt(row.current.km)} Km</td>
-              <td style={{ padding: '0.7rem', textAlign: 'right', color: 'var(--text-primary)', fontWeight: 900 }}>{fmt(row.current.rendimiento, 2)}</td>
-              <td style={{ padding: '0.7rem', textAlign: 'right', color: 'var(--text-secondary)' }}>{row.previous.cargas}</td>
-              <td style={{ padding: '0.7rem', textAlign: 'right', color: 'var(--text-secondary)' }}>{fmt(row.previous.litros)} L</td>
-              <td style={{ padding: '0.7rem', textAlign: 'right', color: 'var(--text-secondary)' }}>{fmt(row.previous.km)} Km</td>
-              <td style={{ padding: '0.7rem', textAlign: 'right', color: 'var(--text-secondary)', fontWeight: 900 }}>{fmt(row.previous.rendimiento, 2)}</td>
-              <td style={{ padding: '0.7rem', textAlign: 'right', color: diffColor(row.diffLitros), fontWeight: 900 }}>{fmt(row.diffLitros)} L</td>
-              <td style={{ padding: '0.7rem', textAlign: 'right', color: diffColor(row.diffKm), fontWeight: 900 }}>{fmt(row.diffKm)} Km</td>
-              <td style={{ padding: '0.7rem', textAlign: 'right', color: diffColor(row.diffRendimiento), fontWeight: 900 }}>{fmt(row.diffRendimiento, 2)}</td>
-              <td style={{ padding: '0.7rem', textAlign: 'right' }}>
-                <button
-                  type="button"
-                  onClick={() => onSelectBus(row.bus)}
-                  style={{
-                    border: selectedBus === row.bus ? '1px solid #2563eb' : '1px solid var(--border-color)',
-                    background: selectedBus === row.bus ? '#2563eb' : '#fff',
-                    color: selectedBus === row.bus ? '#fff' : '#2563eb',
-                    borderRadius: '0.55rem',
-                    padding: '0.4rem 0.75rem',
-                    fontWeight: 900,
-                    cursor: 'pointer',
-                    whiteSpace: 'nowrap',
-                  }}
-                >
-                  Ver
-                </button>
-              </td>
+              style={{
+                background: 'var(--bg-primary)',
+                border: '1px solid var(--border-color)',
+                borderRadius: '0.625rem',
+                padding: '0.4rem 0.6rem 0.4rem 2.2rem',
+                color: 'var(--text-primary)',
+                fontSize: '0.875rem',
+                outline: 'none',
+                width: '160px',
+                transition: 'border-color 0.2s',
+              }}
+              className="focus:border-blue-500"
+            />
+          </div>
+          <span style={{ color: '#2563eb', fontSize: '0.8rem', fontWeight: 900 }}>{totalRows} buses</span>
+        </div>
+      </div>
+
+      <div style={{ overflowX: 'auto' }}>
+        <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 1180 }}>
+          <thead>
+            <tr style={{ borderBottom: '1px solid var(--border-color)' }}>
+              {['Bus', 'Actual cargas', 'Actual litros', 'Actual km', 'Actual km/l', 'Anterior cargas', 'Anterior litros', 'Anterior km', 'Anterior km/l', 'Dif litros', 'Dif km', 'Dif km/l', 'Detalle'].map(header => (
+                <th key={header} style={{ textAlign: header === 'Bus' ? 'left' : 'right', padding: '0.65rem', color: 'var(--text-secondary)', fontSize: '0.68rem', fontWeight: 900, textTransform: 'uppercase', whiteSpace: 'nowrap' }}>
+                  {header}
+                </th>
+              ))}
             </tr>
-          ))}
-          {rows.length === 0 && (
-            <tr><td colSpan="13" style={{ padding: '2rem', textAlign: 'center', color: 'var(--text-secondary)' }}>Sin buses para comparar.</td></tr>
-          )}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {rows.map(row => (
+              <tr
+                key={row.bus}
+                className="hover-row"
+                onClick={() => onSelectBus(row.bus)}
+                style={{
+                  borderBottom: '1px solid var(--border-color)',
+                  background: selectedBus === row.bus ? 'rgba(37, 99, 235, 0.08)' : 'transparent',
+                  cursor: 'pointer',
+                }}
+              >
+                <td style={{ padding: '0.7rem', textAlign: 'left', color: 'var(--text-primary)', fontWeight: 900, whiteSpace: 'nowrap' }}>Bus {row.bus}</td>
+                <td style={{ padding: '0.7rem', textAlign: 'right', color: 'var(--text-primary)' }}>{row.current.cargas}</td>
+                <td style={{ padding: '0.7rem', textAlign: 'right', color: 'var(--text-primary)' }}>{fmt(row.current.litros)} L</td>
+                <td style={{ padding: '0.7rem', textAlign: 'right', color: 'var(--text-primary)' }}>{fmt(row.current.km)} Km</td>
+                <td style={{ padding: '0.7rem', textAlign: 'right', color: 'var(--text-primary)', fontWeight: 900 }}>{fmt(row.current.rendimiento, 2)}</td>
+                <td style={{ padding: '0.7rem', textAlign: 'right', color: 'var(--text-secondary)' }}>{row.previous.cargas}</td>
+                <td style={{ padding: '0.7rem', textAlign: 'right', color: 'var(--text-secondary)' }}>{fmt(row.previous.litros)} L</td>
+                <td style={{ padding: '0.7rem', textAlign: 'right', color: 'var(--text-secondary)' }}>{fmt(row.previous.km)} Km</td>
+                <td style={{ padding: '0.7rem', textAlign: 'right', color: 'var(--text-secondary)', fontWeight: 900 }}>{fmt(row.previous.rendimiento, 2)}</td>
+                <td style={{ padding: '0.7rem', textAlign: 'right', color: diffColor(row.diffLitros), fontWeight: 900 }}>{fmt(row.diffLitros)} L</td>
+                <td style={{ padding: '0.7rem', textAlign: 'right', color: diffColor(row.diffKm), fontWeight: 900 }}>{fmt(row.diffKm)} Km</td>
+                <td style={{ padding: '0.7rem', textAlign: 'right', color: diffColor(row.diffRendimiento), fontWeight: 900 }}>{fmt(row.diffRendimiento, 2)}</td>
+                <td style={{ padding: '0.7rem', textAlign: 'right' }}>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onVerClick(row.bus);
+                    }}
+                    style={{
+                      border: '1px solid var(--border-color)',
+                      background: '#fff',
+                      color: '#2563eb',
+                      borderRadius: '0.55rem',
+                      padding: '0.4rem 0.75rem',
+                      fontWeight: 900,
+                      cursor: 'pointer',
+                      whiteSpace: 'nowrap',
+                    }}
+                  >
+                    Ver
+                  </button>
+                </td>
+              </tr>
+            ))}
+            {rows.length === 0 && (
+              <tr><td colSpan="13" style={{ padding: '2rem', textAlign: 'center', color: 'var(--text-secondary)' }}>Sin buses para comparar.</td></tr>
+            )}
+          </tbody>
+        </table>
+      </div>
+
+      {totalPages > 1 && (
+        <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '0.75rem', marginTop: '1rem', borderTop: '1px solid var(--border-color)', paddingTop: '1rem' }}>
+          <button
+            type="button"
+            disabled={currentPage === 1}
+            onClick={() => setCurrentPage(prev => Math.max(prev - 1, 1))}
+            style={{
+              background: currentPage === 1 ? 'transparent' : 'var(--bg-primary)',
+              border: '1px solid var(--border-color)',
+              color: currentPage === 1 ? 'var(--text-secondary)' : 'var(--text-primary)',
+              borderRadius: '0.5rem',
+              padding: '0.4rem 0.8rem',
+              fontSize: '0.8rem',
+              fontWeight: 700,
+              cursor: currentPage === 1 ? 'not-allowed' : 'pointer',
+              opacity: currentPage === 1 ? 0.5 : 1,
+            }}
+          >
+            Anterior
+          </button>
+          <span style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', fontWeight: 700 }}>
+            Página {currentPage} de {totalPages}
+          </span>
+          <button
+            type="button"
+            disabled={currentPage === totalPages}
+            onClick={() => setCurrentPage(prev => Math.min(prev + 1, totalPages))}
+            style={{
+              background: currentPage === totalPages ? 'transparent' : 'var(--bg-primary)',
+              border: '1px solid var(--border-color)',
+              color: currentPage === totalPages ? 'var(--text-secondary)' : 'var(--text-primary)',
+              borderRadius: '0.5rem',
+              padding: '0.4rem 0.8rem',
+              fontSize: '0.8rem',
+              fontWeight: 700,
+              cursor: currentPage === totalPages ? 'not-allowed' : 'pointer',
+              opacity: currentPage === totalPages ? 0.5 : 1,
+            }}
+          >
+            Siguiente
+          </button>
+        </div>
+      )}
     </div>
-  </div>
-);
+  );
+};
 
 const MiniDetailTable = ({ title, range, rows, color }) => (
   <div style={{ minWidth: 0 }}>
@@ -280,6 +368,8 @@ const CombustibleEvolucionAuditoria = () => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   const [selectedBus, setSelectedBus] = useState('');
+  const [busSearchTerm, setBusSearchTerm] = useState('');
+  const [currentPage, setCurrentPage] = useState(1);
 
   const ranges = useMemo(() => getComparisonRanges(endDate), [endDate]);
 
@@ -337,16 +427,31 @@ const CombustibleEvolucionAuditoria = () => {
     [currentRows, previousRows]
   );
 
+  const filteredComparisonRows = useMemo(() => {
+    const term = busSearchTerm.trim().toLowerCase();
+    if (!term) return comparisonRows;
+    return comparisonRows.filter(row => row.bus.toString().toLowerCase().includes(term));
+  }, [comparisonRows, busSearchTerm]);
+
+  const paginatedComparisonRows = useMemo(() => {
+    const startIdx = (currentPage - 1) * 15;
+    return filteredComparisonRows.slice(startIdx, startIdx + 15);
+  }, [filteredComparisonRows, currentPage]);
+
   useEffect(() => {
-    if (comparisonRows.length === 0) {
+    setCurrentPage(1);
+  }, [comparisonRows]);
+
+  useEffect(() => {
+    if (filteredComparisonRows.length === 0) {
       if (selectedBus) setSelectedBus('');
       return;
     }
 
-    if (!selectedBus || !comparisonRows.some(row => row.bus === selectedBus)) {
-      setSelectedBus(comparisonRows[0].bus);
+    if (!selectedBus || !filteredComparisonRows.some(row => row.bus === selectedBus)) {
+      setSelectedBus(filteredComparisonRows[0].bus);
     }
-  }, [comparisonRows, selectedBus]);
+  }, [filteredComparisonRows, selectedBus]);
 
   const selectedCurrentRows = currentRows
     .filter(row => (row.n_bus?.toString().trim() || 'SIN_BUS') === selectedBus)
@@ -355,6 +460,10 @@ const CombustibleEvolucionAuditoria = () => {
   const selectedPreviousRows = previousRows
     .filter(row => (row.n_bus?.toString().trim() || 'SIN_BUS') === selectedBus)
     .sort((a, b) => String(b.fecha_hora_carga).localeCompare(String(a.fecha_hora_carga)));
+
+  const handleVerClick = (bus) => {
+    navigate(`/combustible/bus/${bus}?start=${startDate}&end=${endDate}`);
+  };
 
   return (
     <div className="combustible-container">
@@ -417,7 +526,17 @@ const CombustibleEvolucionAuditoria = () => {
       </div>
 
       <div style={{ marginBottom: '1.25rem' }}>
-        <ComparisonTable rows={comparisonRows} selectedBus={selectedBus} onSelectBus={setSelectedBus} />
+        <ComparisonTable
+          rows={paginatedComparisonRows}
+          totalRows={filteredComparisonRows.length}
+          selectedBus={selectedBus}
+          onSelectBus={setSelectedBus}
+          onVerClick={handleVerClick}
+          busSearchTerm={busSearchTerm}
+          setBusSearchTerm={setBusSearchTerm}
+          currentPage={currentPage}
+          setCurrentPage={setCurrentPage}
+        />
       </div>
 
       <BusDetailPanel bus={selectedBus} currentRows={selectedCurrentRows} previousRows={selectedPreviousRows} ranges={ranges} />
