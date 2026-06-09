@@ -8,7 +8,7 @@ export default defineConfig({
     proxy: {
       '/api': {
         //target: 'http://127.0.0.1:8000',
-        target: 'https://backend-narbus-614094213329.us-east4.run.app',
+        target: 'https://backendnarbus-100590754321.southamerica-west1.run.app',
         changeOrigin: true,
         secure: false,
       },
