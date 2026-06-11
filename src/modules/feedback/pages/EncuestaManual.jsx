@@ -3,26 +3,50 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { 
   ArrowLeft, Search, Star, MessageCircle, Save, Check,
   User, Calendar, Info, Clock, Route, Compass, Award, ShieldAlert,
-  PhoneOff, XCircle
+  PhoneOff, XCircle, UserCheck
 } from 'lucide-react';
 import { useTheme } from '../../../context/ThemeContext';
 import { searchTicket, createEncuesta, getEncuestaById, updateEncuesta } from '../services/feedbackService';
 import PageTitle from '../../../components/ui/PageTitle';
 
 const SectionCard = ({ title, icon: Icon, children, isDarkMode }) => (
-  <div className="premium-card animate-slide-up" style={{ padding: '2rem', marginBottom: '2rem' }}>
-    <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginBottom: '1.5rem' }}>
-      <div style={{ color: 'var(--brand-primary)' }}><Icon size={24} /></div>
-      <h3 style={{ margin: 0, color: 'var(--text-primary)', fontSize: '1.2rem', fontWeight: 900 }}>{title}</h3>
+  <div 
+    className="premium-card animate-slide-up" 
+    style={{ 
+      padding: '2.25rem', 
+      marginBottom: '2rem',
+      borderRadius: '1.25rem',
+      background: isDarkMode ? 'rgba(15, 23, 42, 0.45)' : 'rgba(255, 255, 255, 0.85)',
+      backdropFilter: 'blur(20px)',
+      WebkitBackdropFilter: 'blur(20px)',
+      border: isDarkMode ? '1px solid rgba(255, 255, 255, 0.06)' : '1px solid rgba(226, 232, 240, 0.8)',
+      boxShadow: isDarkMode ? '0 12px 32px rgba(0, 0, 0, 0.3)' : '0 12px 32px rgba(15, 23, 42, 0.03)'
+    }}
+  >
+    <div style={{ display: 'flex', alignItems: 'center', gap: '1rem', marginBottom: '2rem' }}>
+      <div style={{ 
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        width: '42px',
+        height: '42px',
+        borderRadius: '0.85rem',
+        background: isDarkMode ? 'rgba(59, 130, 246, 0.12)' : 'rgba(59, 130, 246, 0.07)',
+        color: isDarkMode ? '#60a5fa' : '#005ea4',
+        border: isDarkMode ? '1px solid rgba(59, 130, 246, 0.2)' : '1px solid rgba(59, 130, 246, 0.1)'
+      }}>
+        <Icon size={20} />
+      </div>
+      <h3 style={{ margin: 0, color: 'var(--text-primary)', fontSize: '1.25rem', fontWeight: 900, letterSpacing: '-0.02em' }}>{title}</h3>
     </div>
     {children}
   </div>
 );
 
 const InputGroup = ({ label, icon: Icon, children }) => (
-  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
-    <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '0.75rem', fontWeight: 800, color: 'var(--text-secondary)', textTransform: 'uppercase' }}>
-      {Icon && <Icon size={14} />}
+  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
+    <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '0.72rem', fontWeight: 800, color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+      {Icon && <Icon size={13} style={{ opacity: 0.8 }} />}
       {label}
     </label>
     {children}
@@ -36,7 +60,6 @@ const StarRating = ({ label, value, onChange, isDarkMode }) => {
     const rect = e.currentTarget.getBoundingClientRect();
     const x = e.clientX - rect.left;
     const width = rect.width;
-    // Si el clic/mouse está en la mitad izquierda, es valor .5, si está en la derecha es entero
     return x < width / 2 ? star - 0.5 : star;
   };
 
@@ -57,13 +80,13 @@ const StarRating = ({ label, value, onChange, isDarkMode }) => {
       display: 'flex', 
       justifyContent: 'space-between', 
       alignItems: 'center', 
-      padding: '1rem', 
-      background: isDarkMode ? 'rgba(255,255,255,0.02)' : '#f9fafb',
-      borderRadius: '0.75rem',
-      border: isDarkMode ? '1px solid rgba(255, 255, 255, 0.05)' : '1px solid #f3f4f6'
+      padding: '1.25rem 1.5rem', 
+      background: isDarkMode ? 'rgba(15, 23, 42, 0.3)' : '#f8fafc',
+      borderRadius: '0.85rem',
+      border: isDarkMode ? '1px solid rgba(255, 255, 255, 0.04)' : '1px solid #f1f5f9'
     }}>
       <span style={{ fontWeight: 700, color: 'var(--text-primary)', fontSize: '0.95rem' }}>{label}</span>
-      <div style={{ display: 'flex', gap: '0.25rem' }}>
+      <div style={{ display: 'flex', gap: '0.35rem' }}>
         {[1, 2, 3, 4, 5].map((star) => {
           const isFull = currentVal >= star;
           const isHalf = currentVal === star - 0.5;
@@ -79,27 +102,27 @@ const StarRating = ({ label, value, onChange, isDarkMode }) => {
                 background: 'none', 
                 border: 'none', 
                 cursor: 'pointer',
-                padding: '0.25rem',
+                padding: '0.2rem',
                 position: 'relative',
-                transition: 'transform 0.1s ease',
-                transform: currentVal >= star - 0.5 ? 'scale(1.15)' : 'scale(1)'
+                transition: 'transform 0.15s cubic-bezier(0.4, 0, 0.2, 1)',
+                transform: currentVal >= star - 0.5 ? 'scale(1.2)' : 'scale(1)'
               }}
             >
               {isFull ? (
-                <Star size={24} color="#fbbf24" fill="#fbbf24" />
+                <Star size={24} color="#fbbf24" fill="#fbbf24" style={{ filter: 'drop-shadow(0 0 4px rgba(251, 191, 36, 0.3))' }} />
               ) : (
                 <>
-                  <Star size={24} color="#9ca3af" fill="none" />
+                  <Star size={24} color={isDarkMode ? 'rgba(255,255,255,0.15)' : '#cbd5e1'} fill="none" />
                   {isHalf && (
                     <div style={{ 
                       position: 'absolute', 
-                      top: '0.25rem', 
-                      left: '0.25rem', 
+                      top: '0.2rem', 
+                      left: '0.2rem', 
                       width: '12px', 
                       overflow: 'hidden', 
                       pointerEvents: 'none' 
                     }}>
-                      <Star size={24} color="#fbbf24" fill="#fbbf24" />
+                      <Star size={24} color="#fbbf24" fill="#fbbf24" style={{ filter: 'drop-shadow(0 0 4px rgba(251, 191, 36, 0.3))' }} />
                     </div>
                   )}
                 </>
@@ -117,6 +140,61 @@ const EncuestaManual = () => {
   const { id } = useParams();
   const isEditMode = !!id;
   const { isDarkMode } = useTheme();
+
+  const getFormattedDate = () => {
+    const today = new Date();
+    const day = String(today.getDate()).padStart(2, '0');
+    const month = String(today.getMonth() + 1).padStart(2, '0');
+    const year = today.getFullYear();
+    return `${day}-${month}-${year}`;
+  };
+
+  const getQuestionnaireStatus = () => {
+    if (formData.estado !== 'COMPLETADA') {
+      if (formData.estado === 'RELLAMAR') {
+        return formData.fecha_rellamada ? { text: 'COMPLETADA', color: '#10b981' } : { text: 'INCOMPLETO', color: '#f59e0b' };
+      }
+      return { text: 'NO REQUERIDO', color: isDarkMode ? '#94a3b8' : '#64748b' };
+    }
+    
+    const hasRatings = formData.calificacion_limpieza > 0 &&
+                       formData.calificacion_climatizacion > 0 &&
+                       formData.calificacion_conduccion > 0 &&
+                       formData.calificacion_atencion > 0 &&
+                       formData.calificacion_calidad_general > 0;
+    const hasRequiredFields = !!formData.origen_viaje && 
+                              !!formData.historial_pasajero && 
+                              !!formData.transporte_anterior;
+    
+    if (hasRatings && hasRequiredFields) {
+      return { text: 'COMPLETADA', color: '#10b981' };
+    }
+    return { text: 'INCOMPLETO', color: '#f59e0b' };
+  };
+  
+  const getStatusCardStyle = (statusName, activeColor, activeBg, activeShadow) => {
+    const isActive = formData.estado === statusName;
+    return {
+      display: 'flex',
+      flexDirection: 'column',
+      alignItems: 'center',
+      gap: '0.65rem',
+      padding: '1.25rem 1rem',
+      borderRadius: '1rem',
+      border: isActive ? `2px solid ${activeColor}` : (isDarkMode ? '1px solid rgba(255, 255, 255, 0.06)' : '1px solid #e2e8f0'),
+      background: isActive 
+        ? activeBg 
+        : (isDarkMode ? 'rgba(15, 23, 42, 0.25)' : '#ffffff'),
+      color: isActive ? activeColor : 'var(--text-primary)',
+      fontWeight: 700,
+      fontSize: '0.85rem',
+      cursor: 'pointer',
+      transition: 'all 0.25s cubic-bezier(0.4, 0, 0.2, 1)',
+      transform: isActive ? 'scale(1.02)' : 'scale(1)',
+      boxShadow: isActive ? activeShadow : 'none',
+      opacity: isActive ? 1 : 0.75
+    };
+  };
   
   const [idPasaje, setIdPasaje] = useState('');
   const [searching, setSearching] = useState(false);
@@ -392,15 +470,16 @@ const EncuestaManual = () => {
 
   const INPUT_STYLE = {
     width: '100%',
-    padding: '0.75rem 1rem',
-    background: isDarkMode ? 'rgba(15, 23, 42, 0.6)' : '#fff',
-    border: isDarkMode ? '1px solid rgba(255, 255, 255, 0.1)' : '1px solid var(--border-color)',
-    borderRadius: '0.75rem',
+    padding: '0.8rem 1.1rem',
+    background: isDarkMode ? 'rgba(15, 23, 42, 0.45)' : '#ffffff',
+    border: isDarkMode ? '1px solid rgba(255, 255, 255, 0.08)' : '1px solid #cbd5e1',
+    borderRadius: '0.85rem',
     color: 'var(--text-primary)',
     fontSize: '0.9rem',
     fontWeight: 500,
     outline: 'none',
-    transition: 'all 0.2s ease'
+    boxShadow: isDarkMode ? 'inset 0 2px 4px rgba(0, 0, 0, 0.2)' : 'inset 0 1px 2px rgba(0, 0, 0, 0.05)',
+    transition: 'all 0.2s cubic-bezier(0.4, 0, 0.2, 1)'
   };
 
   return (
@@ -410,8 +489,27 @@ const EncuestaManual = () => {
         <div style={{ display: 'flex', alignItems: 'center', gap: '1.5rem' }}>
           <button 
             onClick={() => navigate('/feedback/encuestas')}
-            className="icon-button"
-            style={{ padding: '0.75rem' }}
+            style={{ 
+              padding: '0.65rem',
+              borderRadius: '0.85rem',
+              background: isDarkMode ? 'rgba(255, 255, 255, 0.03)' : '#ffffff',
+              border: isDarkMode ? '1px solid rgba(255, 255, 255, 0.08)' : '1px solid #cbd5e1',
+              color: 'var(--text-primary)',
+              cursor: 'pointer',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              boxShadow: '0 4px 10px rgba(0,0,0,0.03)',
+              transition: 'all 0.25s cubic-bezier(0.4, 0, 0.2, 1)'
+            }}
+            onMouseEnter={(e) => {
+              e.currentTarget.style.background = isDarkMode ? 'rgba(255,255,255,0.08)' : '#f1f5f9';
+              e.currentTarget.style.transform = 'translateX(-3px)';
+            }}
+            onMouseLeave={(e) => {
+              e.currentTarget.style.background = isDarkMode ? 'rgba(255, 255, 255, 0.03)' : '#ffffff';
+              e.currentTarget.style.transform = 'translateX(0)';
+            }}
           >
             <ArrowLeft size={20} />
           </button>
@@ -443,21 +541,25 @@ const EncuestaManual = () => {
               <button
                 type="button"
                 onClick={() => setFormData(prev => ({ ...prev, estado: 'COMPLETADA' }))}
-                style={{
-                  display: 'flex',
-                  flexDirection: 'column',
-                  alignItems: 'center',
-                  gap: '0.5rem',
-                  padding: '1rem',
-                  borderRadius: '0.75rem',
-                  border: formData.estado === 'COMPLETADA' ? '2px solid var(--brand-primary)' : (isDarkMode ? '1px solid rgba(255,255,255,0.08)' : '1px solid #e5e7eb'),
-                  background: formData.estado === 'COMPLETADA' ? (isDarkMode ? 'rgba(239, 68, 68, 0.15)' : 'rgba(239, 68, 68, 0.05)') : (isDarkMode ? 'rgba(255,255,255,0.01)' : '#fff'),
-                  color: formData.estado === 'COMPLETADA' ? 'var(--brand-primary)' : 'var(--text-primary)',
-                  fontWeight: 700,
-                  fontSize: '0.85rem',
-                  cursor: 'pointer',
-                  transition: 'all 0.2s ease',
-                  boxShadow: formData.estado === 'COMPLETADA' ? '0 4px 12px var(--brand-primary-light)' : 'none'
+                style={getStatusCardStyle(
+                  'COMPLETADA', 
+                  '#10b981', 
+                  isDarkMode ? 'rgba(16, 185, 129, 0.12)' : 'rgba(16, 185, 129, 0.06)', 
+                  '0 4px 16px rgba(16, 185, 129, 0.25)'
+                )}
+                onMouseEnter={(e) => {
+                  if (formData.estado !== 'COMPLETADA') {
+                    e.currentTarget.style.opacity = '1';
+                    e.currentTarget.style.transform = 'translateY(-2px)';
+                    e.currentTarget.style.borderColor = '#10b981';
+                  }
+                }}
+                onMouseLeave={(e) => {
+                  if (formData.estado !== 'COMPLETADA') {
+                    e.currentTarget.style.opacity = '0.75';
+                    e.currentTarget.style.transform = 'translateY(0)';
+                    e.currentTarget.style.borderColor = isDarkMode ? 'rgba(255, 255, 255, 0.06)' : '#e2e8f0';
+                  }
                 }}
               >
                 <Check size={20} />
@@ -467,21 +569,25 @@ const EncuestaManual = () => {
               <button
                 type="button"
                 onClick={() => setFormData(prev => ({ ...prev, estado: 'NO_CONTESTA' }))}
-                style={{
-                  display: 'flex',
-                  flexDirection: 'column',
-                  alignItems: 'center',
-                  gap: '0.5rem',
-                  padding: '1rem',
-                  borderRadius: '0.75rem',
-                  border: formData.estado === 'NO_CONTESTA' ? '2px solid #6b7280' : (isDarkMode ? '1px solid rgba(255,255,255,0.08)' : '1px solid #e5e7eb'),
-                  background: formData.estado === 'NO_CONTESTA' ? (isDarkMode ? 'rgba(107, 114, 128, 0.15)' : 'rgba(107, 114, 128, 0.05)') : (isDarkMode ? 'rgba(255,255,255,0.01)' : '#fff'),
-                  color: formData.estado === 'NO_CONTESTA' ? '#6b7280' : 'var(--text-primary)',
-                  fontWeight: 700,
-                  fontSize: '0.85rem',
-                  cursor: 'pointer',
-                  transition: 'all 0.2s ease',
-                  boxShadow: formData.estado === 'NO_CONTESTA' ? '0 4px 12px rgba(107, 114, 128, 0.15)' : 'none'
+                style={getStatusCardStyle(
+                  'NO_CONTESTA', 
+                  isDarkMode ? '#94a3b8' : '#64748b', 
+                  isDarkMode ? 'rgba(148, 163, 184, 0.12)' : 'rgba(148, 163, 184, 0.06)', 
+                  isDarkMode ? '0 4px 16px rgba(148, 163, 184, 0.2)' : '0 4px 16px rgba(100, 116, 139, 0.15)'
+                )}
+                onMouseEnter={(e) => {
+                  if (formData.estado !== 'NO_CONTESTA') {
+                    e.currentTarget.style.opacity = '1';
+                    e.currentTarget.style.transform = 'translateY(-2px)';
+                    e.currentTarget.style.borderColor = isDarkMode ? '#94a3b8' : '#64748b';
+                  }
+                }}
+                onMouseLeave={(e) => {
+                  if (formData.estado !== 'NO_CONTESTA') {
+                    e.currentTarget.style.opacity = '0.75';
+                    e.currentTarget.style.transform = 'translateY(0)';
+                    e.currentTarget.style.borderColor = isDarkMode ? 'rgba(255, 255, 255, 0.06)' : '#e2e8f0';
+                  }
                 }}
               >
                 <PhoneOff size={20} />
@@ -491,21 +597,25 @@ const EncuestaManual = () => {
               <button
                 type="button"
                 onClick={() => setFormData(prev => ({ ...prev, estado: 'NO_DESEA' }))}
-                style={{
-                  display: 'flex',
-                  flexDirection: 'column',
-                  alignItems: 'center',
-                  gap: '0.5rem',
-                  padding: '1rem',
-                  borderRadius: '0.75rem',
-                  border: formData.estado === 'NO_DESEA' ? '2px solid #ef4444' : (isDarkMode ? '1px solid rgba(255,255,255,0.08)' : '1px solid #e5e7eb'),
-                  background: formData.estado === 'NO_DESEA' ? (isDarkMode ? 'rgba(239, 68, 68, 0.15)' : 'rgba(239, 68, 68, 0.05)') : (isDarkMode ? 'rgba(255,255,255,0.01)' : '#fff'),
-                  color: formData.estado === 'NO_DESEA' ? '#ef4444' : 'var(--text-primary)',
-                  fontWeight: 700,
-                  fontSize: '0.85rem',
-                  cursor: 'pointer',
-                  transition: 'all 0.2s ease',
-                  boxShadow: formData.estado === 'NO_DESEA' ? '0 4px 12px rgba(239, 68, 68, 0.15)' : 'none'
+                style={getStatusCardStyle(
+                  'NO_DESEA', 
+                  '#f43f5e', 
+                  isDarkMode ? 'rgba(244, 63, 94, 0.12)' : 'rgba(244, 63, 94, 0.06)', 
+                  '0 4px 16px rgba(244, 63, 94, 0.25)'
+                )}
+                onMouseEnter={(e) => {
+                  if (formData.estado !== 'NO_DESEA') {
+                    e.currentTarget.style.opacity = '1';
+                    e.currentTarget.style.transform = 'translateY(-2px)';
+                    e.currentTarget.style.borderColor = '#f43f5e';
+                  }
+                }}
+                onMouseLeave={(e) => {
+                  if (formData.estado !== 'NO_DESEA') {
+                    e.currentTarget.style.opacity = '0.75';
+                    e.currentTarget.style.transform = 'translateY(0)';
+                    e.currentTarget.style.borderColor = isDarkMode ? 'rgba(255, 255, 255, 0.06)' : '#e2e8f0';
+                  }
                 }}
               >
                 <XCircle size={20} />
@@ -514,22 +624,54 @@ const EncuestaManual = () => {
 
               <button
                 type="button"
+                onClick={() => setFormData(prev => ({ ...prev, estado: 'YA_CONTACTADO' }))}
+                style={getStatusCardStyle(
+                  'YA_CONTACTADO', 
+                  '#6366f1', 
+                  isDarkMode ? 'rgba(99, 102, 241, 0.12)' : 'rgba(99, 102, 241, 0.06)', 
+                  '0 4px 16px rgba(99, 102, 241, 0.25)'
+                )}
+                onMouseEnter={(e) => {
+                  if (formData.estado !== 'YA_CONTACTADO') {
+                    e.currentTarget.style.opacity = '1';
+                    e.currentTarget.style.transform = 'translateY(-2px)';
+                    e.currentTarget.style.borderColor = '#6366f1';
+                  }
+                }}
+                onMouseLeave={(e) => {
+                  if (formData.estado !== 'YA_CONTACTADO') {
+                    e.currentTarget.style.opacity = '0.75';
+                    e.currentTarget.style.transform = 'translateY(0)';
+                    e.currentTarget.style.borderColor = isDarkMode ? 'rgba(255, 255, 255, 0.06)' : '#e2e8f0';
+                  }
+                }}
+              >
+                <UserCheck size={20} />
+                Cliente ya Contactado
+              </button>
+
+              <button
+                type="button"
                 onClick={() => setFormData(prev => ({ ...prev, estado: 'RELLAMAR' }))}
-                style={{
-                  display: 'flex',
-                  flexDirection: 'column',
-                  alignItems: 'center',
-                  gap: '0.5rem',
-                  padding: '1rem',
-                  borderRadius: '0.75rem',
-                  border: formData.estado === 'RELLAMAR' ? '2px solid #f59e0b' : (isDarkMode ? '1px solid rgba(255,255,255,0.08)' : '1px solid #e5e7eb'),
-                  background: formData.estado === 'RELLAMAR' ? (isDarkMode ? 'rgba(245, 158, 11, 0.15)' : 'rgba(245, 158, 11, 0.05)') : (isDarkMode ? 'rgba(255,255,255,0.01)' : '#fff'),
-                  color: formData.estado === 'RELLAMAR' ? '#f59e0b' : 'var(--text-primary)',
-                  fontWeight: 700,
-                  fontSize: '0.85rem',
-                  cursor: 'pointer',
-                  transition: 'all 0.2s ease',
-                  boxShadow: formData.estado === 'RELLAMAR' ? '0 4px 12px rgba(245, 158, 11, 0.15)' : 'none'
+                style={getStatusCardStyle(
+                  'RELLAMAR', 
+                  '#f59e0b', 
+                  isDarkMode ? 'rgba(245, 158, 11, 0.12)' : 'rgba(245, 158, 11, 0.06)', 
+                  '0 4px 16px rgba(245, 158, 11, 0.25)'
+                )}
+                onMouseEnter={(e) => {
+                  if (formData.estado !== 'RELLAMAR') {
+                    e.currentTarget.style.opacity = '1';
+                    e.currentTarget.style.transform = 'translateY(-2px)';
+                    e.currentTarget.style.borderColor = '#f59e0b';
+                  }
+                }}
+                onMouseLeave={(e) => {
+                  if (formData.estado !== 'RELLAMAR') {
+                    e.currentTarget.style.opacity = '0.75';
+                    e.currentTarget.style.transform = 'translateY(0)';
+                    e.currentTarget.style.borderColor = isDarkMode ? 'rgba(255, 255, 255, 0.06)' : '#e2e8f0';
+                  }
                 }}
               >
                 <Calendar size={20} />
@@ -991,25 +1133,27 @@ const EncuestaManual = () => {
               gap: '1rem'
             }}>
               <div style={{ 
-                color: formData.estado === 'NO_CONTESTA' ? '#6b7280' : (formData.estado === 'NO_DESEA' ? '#ef4444' : '#f59e0b'),
-                background: formData.estado === 'NO_CONTESTA' ? 'rgba(107, 114, 128, 0.1)' : (formData.estado === 'NO_DESEA' ? 'rgba(239, 68, 68, 0.1)' : 'rgba(245, 158, 11, 0.1)'),
+                color: formData.estado === 'NO_CONTESTA' ? '#6b7280' : (formData.estado === 'NO_DESEA' ? '#ef4444' : (formData.estado === 'YA_CONTACTADO' ? '#6366f1' : '#f59e0b')),
+                background: formData.estado === 'NO_CONTESTA' ? 'rgba(107, 114, 128, 0.1)' : (formData.estado === 'NO_DESEA' ? 'rgba(239, 68, 68, 0.1)' : (formData.estado === 'YA_CONTACTADO' ? 'rgba(99, 102, 241, 0.1)' : 'rgba(245, 158, 11, 0.1)')),
                 padding: '1.25rem',
                 borderRadius: '50%',
                 display: 'inline-flex',
                 alignItems: 'center',
                 justifyContent: 'center'
               }}>
-                {formData.estado === 'NO_CONTESTA' ? <PhoneOff size={36} /> : (formData.estado === 'NO_DESEA' ? <XCircle size={36} /> : <Calendar size={36} />)}
+                {formData.estado === 'NO_CONTESTA' ? <PhoneOff size={36} /> : (formData.estado === 'NO_DESEA' ? <XCircle size={36} /> : (formData.estado === 'YA_CONTACTADO' ? <UserCheck size={36} /> : <Calendar size={36} />))}
               </div>
               <div>
                 <h3 style={{ color: 'var(--text-primary)', margin: '0 0 0.5rem', fontWeight: 800, fontSize: '1.2rem' }}>
-                  {formData.estado === 'NO_CONTESTA' ? 'Llamada No Contestada' : (formData.estado === 'NO_DESEA' ? 'Pasajero Rechaza Participar' : 'Contacto Agendado para más Tarde')}
+                  {formData.estado === 'NO_CONTESTA' ? 'Llamada No Contestada' : (formData.estado === 'NO_DESEA' ? 'Pasajero Rechaza Participar' : (formData.estado === 'YA_CONTACTADO' ? 'Cliente Ya Contactado' : 'Contacto Agendado para más Tarde'))}
                 </h3>
                 <p style={{ color: 'var(--text-secondary)', fontSize: '0.88rem', maxWidth: '480px', margin: '0 auto', lineHeight: 1.6 }}>
                   {formData.estado === 'NO_CONTESTA' 
                     ? 'El pasajero no respondió la llamada. Al guardar, se registrará el intento fallido sin calificaciones para resguardar la exactitud de los reportes.'
                     : formData.estado === 'NO_DESEA'
                     ? 'El pasajero atendió pero manifestó explícitamente que no desea participar en la encuesta. Se registrará el rechazo de forma definitiva para evitar llamadas futuras.'
+                    : formData.estado === 'YA_CONTACTADO'
+                    ? 'El pasajero ya fue contactado anteriormente. Se registrará este estado para evitar molestarlo con llamadas adicionales, manteniendo un registro de contacto en el sistema.'
                     : `Se ha programado una rellamada para este pasajero${formData.fecha_rellamada ? ' el día ' + new Date(formData.fecha_rellamada).toLocaleString() : ''}. Las preguntas de satisfacción se responderán una vez se concrete el contacto posterior.`}
                 </p>
               </div>
@@ -1017,14 +1161,21 @@ const EncuestaManual = () => {
           )}
         </div>
 
-        {/* Sidebar de Búsqueda y Control */}
         <div style={{ position: 'sticky', top: '2rem', alignSelf: 'start', display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
-          
-          <div className="premium-card" style={{ padding: '1.5rem', border: '1px solid var(--brand-primary-light)' }}>
-            <h4 style={{ margin: '0 0 1.25rem', color: 'var(--text-primary)', fontSize: '0.9rem', fontWeight: 800, textTransform: 'uppercase' }}>
+          <div 
+            className="premium-card" 
+            style={{ 
+              padding: '1.75rem', 
+              borderRadius: '1.25rem',
+              background: isDarkMode ? 'rgba(15, 23, 42, 0.45)' : '#ffffff',
+              border: isDarkMode ? '1px solid rgba(59, 130, 246, 0.25)' : '1px solid var(--brand-primary-light)',
+              boxShadow: isDarkMode ? '0 8px 24px rgba(0, 0, 0, 0.2)' : '0 8px 24px rgba(15, 23, 42, 0.02)'
+            }}
+          >
+            <h4 style={{ margin: '0 0 1.5rem', color: 'var(--text-primary)', fontSize: '0.85rem', fontWeight: 900, textTransform: 'uppercase', letterSpacing: '0.05em' }}>
               Vincular Pasaje
             </h4>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
               <InputGroup label="ID / Número de Pasaje" icon={Route}>
                 <div style={{ position: 'relative' }}>
                   <input 
@@ -1036,7 +1187,7 @@ const EncuestaManual = () => {
                     onKeyDown={(e) => e.key === 'Enter' && handleSearch()}
                     disabled={isEditMode}
                   />
-                  <div style={{ position: 'absolute', right: '0.75rem', top: '50%', transform: 'translateY(-50%)' }}>
+                  <div style={{ position: 'absolute', right: '0.85rem', top: '50%', transform: 'translateY(-50%)' }}>
                     {searching ? (
                       <div className="animate-spin" style={{ width: 16, height: 16, border: '2px solid var(--brand-primary)', borderTopColor: 'transparent', borderRadius: '50%' }}></div>
                     ) : (
@@ -1049,12 +1200,34 @@ const EncuestaManual = () => {
                 onClick={handleSearch}
                 disabled={searching || !idPasaje.trim() || isEditMode}
                 style={{ 
-                  width: '100%', padding: '0.75rem', borderRadius: '0.75rem', 
-                  background: 'var(--brand-primary)', color: 'white', border: 'none', 
-                  fontWeight: 700, fontSize: '0.85rem', cursor: (searching || !idPasaje.trim() || isEditMode) ? 'default' : 'pointer',
-                  display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.5rem',
-                  transition: 'all 0.2s', opacity: (searching || !idPasaje.trim() || isEditMode) ? 0.6 : 1,
-                  boxShadow: '0 4px 12px var(--brand-primary-light)'
+                  width: '100%', 
+                  padding: '0.8rem 1.25rem', 
+                  borderRadius: '0.85rem', 
+                  background: 'var(--brand-primary)', 
+                  color: 'white', 
+                  border: 'none', 
+                  fontWeight: 700, 
+                  fontSize: '0.85rem', 
+                  cursor: (searching || !idPasaje.trim() || isEditMode) ? 'not-allowed' : 'pointer',
+                  display: 'flex', 
+                  alignItems: 'center', 
+                  justifyContent: 'center', 
+                  gap: '0.5rem',
+                  transition: 'all 0.25s ease', 
+                  opacity: (searching || !idPasaje.trim() || isEditMode) ? 0.6 : 1,
+                  boxShadow: (searching || !idPasaje.trim() || isEditMode) ? 'none' : '0 4px 12px var(--brand-primary-light)'
+                }}
+                onMouseEnter={(e) => {
+                  if (!searching && idPasaje.trim() && !isEditMode) {
+                    e.currentTarget.style.transform = 'translateY(-1px)';
+                    e.currentTarget.style.boxShadow = '0 6px 16px var(--brand-primary-light)';
+                  }
+                }}
+                onMouseLeave={(e) => {
+                  if (!searching && idPasaje.trim() && !isEditMode) {
+                    e.currentTarget.style.transform = 'translateY(0)';
+                    e.currentTarget.style.boxShadow = '0 4px 12px var(--brand-primary-light)';
+                  }
                 }}
               >
                 <Search size={16} /> Localizar Viaje
@@ -1064,34 +1237,45 @@ const EncuestaManual = () => {
 
           {/* Información del Pasaje */}
           {ticketInfo ? (
-            <div className="premium-card animate-slide-up" style={{ padding: '1.5rem', background: isDarkMode ? 'rgba(16, 185, 129, 0.05)' : '#ecfdf5', border: '1px solid rgba(16, 185, 129, 0.2)' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.25rem' }}>
+            <div 
+              className="premium-card animate-slide-up" 
+              style={{ 
+                padding: '1.75rem', 
+                borderRadius: '1.25rem',
+                background: isDarkMode ? 'rgba(16, 185, 129, 0.06)' : '#f0fdf4', 
+                border: isDarkMode ? '1px solid rgba(16, 185, 129, 0.25)' : '1px solid rgba(16, 185, 129, 0.2)',
+                boxShadow: '0 4px 16px rgba(16, 185, 129, 0.05)'
+              }}
+            >
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
-                  <div style={{ color: '#10b981' }}><Check size={18} /></div>
-                  <h4 style={{ margin: 0, color: 'var(--text-primary)', fontSize: '0.85rem', fontWeight: 800, textTransform: 'uppercase' }}>
+                  <div style={{ color: '#10b981', display: 'flex', alignItems: 'center' }}><Check size={18} /></div>
+                  <h4 style={{ margin: 0, color: '#10b981', fontSize: '0.82rem', fontWeight: 900, textTransform: 'uppercase', letterSpacing: '0.05em' }}>
                     Pasaje Verificado
                   </h4>
                 </div>
                 {ticketInfo.historial_encuestas && ticketInfo.historial_encuestas.total > 0 && (
                   <span style={{ 
-                    padding: '0.25rem 0.6rem', 
-                    borderRadius: '0.35rem', 
+                    padding: '0.25rem 0.55rem', 
+                    borderRadius: '0.5rem', 
                     fontSize: '0.68rem', 
                     fontWeight: 800, 
                     background: '#10b981', 
                     color: 'white', 
                     textTransform: 'uppercase',
-                    letterSpacing: '0.05em'
+                    letterSpacing: '0.05em',
+                    boxShadow: '0 2px 6px rgba(16, 185, 129, 0.2)'
                   }}>
                     Cliente Frecuente
                   </span>
                 )}
               </div>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem', fontSize: '0.85rem', color: 'var(--text-primary)' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem', fontSize: '0.85rem', color: 'var(--text-primary)' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingBottom: '0.5rem', borderBottom: isDarkMode ? '1px dashed rgba(255,255,255,0.06)' : '1px dashed #e2e8f0' }}>
                   <span style={{ color: 'var(--text-secondary)', fontWeight: 600 }}>Pasajero:</span>
                   {(ticketInfo.nombre_pasajero && ticketInfo.nombre_pasajero !== 'N/A' && ticketInfo.nombre_pasajero.trim() !== '') ? (
-                    <span style={{ fontWeight: 700 }}>{ticketInfo.nombre_pasajero}</span>
+                    <span style={{ fontWeight: 800 }}>{ticketInfo.nombre_pasajero}</span>
                   ) : (
                     <input 
                       type="text"
@@ -1100,11 +1284,11 @@ const EncuestaManual = () => {
                       onChange={handleChange}
                       placeholder="Agregar manualmente..."
                       style={{
-                        padding: '0.35rem 0.6rem',
+                        padding: '0.35rem 0.60rem',
                         fontSize: '0.8rem',
                         fontWeight: 700,
-                        background: isDarkMode ? 'rgba(0,0,0,0.2)' : 'rgba(255,255,255,0.7)',
-                        border: isDarkMode ? '1px solid rgba(255,255,255,0.1)' : '1px solid rgba(0,0,0,0.15)',
+                        background: isDarkMode ? 'rgba(0,0,0,0.25)' : 'rgba(255,255,255,0.85)',
+                        border: isDarkMode ? '1px solid rgba(255,255,255,0.1)' : '1px solid #cbd5e1',
                         borderRadius: '0.5rem',
                         color: 'var(--text-primary)',
                         textAlign: 'right',
@@ -1115,10 +1299,10 @@ const EncuestaManual = () => {
                     />
                   )}
                 </div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingBottom: '0.5rem', borderBottom: isDarkMode ? '1px dashed rgba(255,255,255,0.06)' : '1px dashed #e2e8f0' }}>
                   <span style={{ color: 'var(--text-secondary)', fontWeight: 600 }}>Teléfono:</span>
                   {(ticketInfo.telefono && ticketInfo.telefono !== 'N/A' && ticketInfo.telefono.trim() !== '') ? (
-                    <span style={{ fontWeight: 700 }}>{ticketInfo.telefono}</span>
+                    <span style={{ fontWeight: 800 }}>{ticketInfo.telefono}</span>
                   ) : (
                     <input 
                       type="text"
@@ -1127,11 +1311,11 @@ const EncuestaManual = () => {
                       onChange={handleChange}
                       placeholder="Agregar manualmente..."
                       style={{
-                        padding: '0.35rem 0.6rem',
+                        padding: '0.35rem 0.60rem',
                         fontSize: '0.8rem',
                         fontWeight: 700,
-                        background: isDarkMode ? 'rgba(0,0,0,0.2)' : 'rgba(255,255,255,0.7)',
-                        border: isDarkMode ? '1px solid rgba(255,255,255,0.1)' : '1px solid rgba(0,0,0,0.15)',
+                        background: isDarkMode ? 'rgba(0,0,0,0.25)' : 'rgba(255,255,255,0.85)',
+                        border: isDarkMode ? '1px solid rgba(255,255,255,0.1)' : '1px solid #cbd5e1',
                         borderRadius: '0.5rem',
                         color: 'var(--text-primary)',
                         textAlign: 'right',
@@ -1142,32 +1326,43 @@ const EncuestaManual = () => {
                     />
                   )}
                 </div>
-                <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', paddingBottom: '0.5rem', borderBottom: isDarkMode ? '1px dashed rgba(255,255,255,0.06)' : '1px dashed #e2e8f0' }}>
                   <span style={{ color: 'var(--text-secondary)', fontWeight: 600 }}>Máquina / Bus:</span>
-                  <span style={{ fontWeight: 700 }}>{ticketInfo.bus || 'N/A'}</span>
+                  <span style={{ fontWeight: 800 }}>{ticketInfo.bus || 'N/A'}</span>
                 </div>
-                <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', paddingBottom: '0.5rem', borderBottom: isDarkMode ? '1px dashed rgba(255,255,255,0.06)' : '1px dashed #e2e8f0' }}>
                   <span style={{ color: 'var(--text-secondary)', fontWeight: 600 }}>Asiento:</span>
-                  <span style={{ fontWeight: 700 }}>{ticketInfo.asiento || 'N/A'}</span>
+                  <span style={{ fontWeight: 800 }}>{ticketInfo.asiento || 'N/A'}</span>
                 </div>
-                <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', paddingBottom: '0.5rem', borderBottom: isDarkMode ? '1px dashed rgba(255,255,255,0.06)' : '1px dashed #e2e8f0' }}>
                   <span style={{ color: 'var(--text-secondary)', fontWeight: 600 }}>Ruta:</span>
-                  <span style={{ fontWeight: 700, fontSize: '0.75rem', textAlign: 'right', maxWidth: '180px' }}>{ticketInfo.ruta || 'N/A'}</span>
+                  <span style={{ fontWeight: 800, fontSize: '0.75rem', textAlign: 'right', maxWidth: '180px' }}>{ticketInfo.ruta || 'N/A'}</span>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                   <span style={{ color: 'var(--text-secondary)', fontWeight: 600 }}>Fecha Viaje:</span>
-                  <span style={{ fontWeight: 700 }}>{ticketInfo.fecha_salida || 'N/A'}</span>
+                  <span style={{ fontWeight: 800 }}>{ticketInfo.fecha_salida || 'N/A'}</span>
                 </div>
               </div>
             </div>
           ) : (
-            <div className="premium-card" style={{ padding: '1.5rem', background: isDarkMode ? 'rgba(239, 68, 68, 0.05)' : '#fef2f2', border: '1px solid rgba(239, 68, 68, 0.15)', display: 'flex', alignItems: 'flex-start', gap: '0.75rem' }}>
+            <div 
+              className="premium-card" 
+              style={{ 
+                padding: '1.5rem', 
+                borderRadius: '1.25rem',
+                background: isDarkMode ? 'rgba(239, 68, 68, 0.05)' : '#fef2f2', 
+                border: '1px solid rgba(239, 68, 68, 0.15)', 
+                display: 'flex', 
+                alignItems: 'flex-start', 
+                gap: '0.75rem' 
+              }}
+            >
               <div style={{ color: '#ef4444', marginTop: '0.15rem' }}><ShieldAlert size={18} /></div>
               <div>
-                <h4 style={{ margin: '0 0 0.25rem', color: '#ef4444', fontSize: '0.85rem', fontWeight: 800, textTransform: 'uppercase' }}>
+                <h4 style={{ margin: '0 0 0.25rem', color: '#ef4444', fontSize: '0.82rem', fontWeight: 900, textTransform: 'uppercase', letterSpacing: '0.05em' }}>
                   Requerido
                 </h4>
-                <p style={{ margin: 0, fontSize: '0.75rem', color: 'var(--text-secondary)', lineHeight: 1.4 }}>
+                <p style={{ margin: 0, fontSize: '0.75rem', color: 'var(--text-secondary)', lineHeight: 1.45 }}>
                   Debe buscar un ID de pasaje válido de Narbus y verificar el viaje antes de guardar la encuesta.
                 </p>
               </div>
@@ -1177,29 +1372,39 @@ const EncuestaManual = () => {
           {/* Alerta de Fatiga / Historial de Encuestas (Búsqueda por teléfono) */}
           {ticketInfo && ticketInfo.historial_encuestas && ticketInfo.historial_encuestas.total > 0 && (
             <div className="premium-card animate-slide-up" style={{ 
-              padding: '1.5rem', 
-              background: isDarkMode ? 'rgba(245, 158, 11, 0.05)' : '#fffbeb', 
-              border: '1px solid rgba(245, 158, 11, 0.25)',
-              borderRadius: '0.75rem',
+              padding: '1.75rem', 
+              background: isDarkMode ? 'rgba(245, 158, 11, 0.06)' : '#fffbeb', 
+              border: isDarkMode ? '1px solid rgba(245, 158, 11, 0.25)' : '1px solid rgba(245, 158, 11, 0.2)',
+              borderRadius: '1.25rem',
               display: 'flex',
               flexDirection: 'column',
-              gap: '0.75rem'
+              gap: '0.85rem'
             }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
-                <div style={{ color: '#d97706' }}><ShieldAlert size={18} /></div>
-                <h4 style={{ margin: 0, color: '#d97706', fontSize: '0.85rem', fontWeight: 800, textTransform: 'uppercase' }}>
+                <div style={{ color: '#d97706', display: 'flex' }}><ShieldAlert size={18} /></div>
+                <h4 style={{ margin: 0, color: '#d97706', fontSize: '0.82rem', fontWeight: 900, textTransform: 'uppercase', letterSpacing: '0.05em' }}>
                   Prevención de Fatiga
                 </h4>
               </div>
-              <p style={{ margin: 0, fontSize: '0.78rem', color: 'var(--text-secondary)', lineHeight: 1.4 }}>
+              <p style={{ margin: 0, fontSize: '0.78rem', color: 'var(--text-secondary)', lineHeight: 1.45 }}>
                 Este número de teléfono ya registra encuestas en el sistema. Evalúe con cuidado si es prudente realizar un nuevo contacto:
               </p>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem', fontSize: '0.78rem', color: 'var(--text-primary)', background: isDarkMode ? 'rgba(0,0,0,0.15)' : 'rgba(255,255,255,0.5)', padding: '0.75rem', borderRadius: '0.5rem' }}>
+              <div style={{ 
+                display: 'flex', 
+                flexDirection: 'column', 
+                gap: '0.45rem', 
+                fontSize: '0.78rem', 
+                color: 'var(--text-primary)', 
+                background: isDarkMode ? 'rgba(0,0,0,0.25)' : 'rgba(255,255,255,0.7)', 
+                padding: '0.85rem', 
+                borderRadius: '0.75rem',
+                border: isDarkMode ? '1px solid rgba(255,255,255,0.02)' : '1px solid #e2e8f0'
+              }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                   <span style={{ fontWeight: 600, color: 'var(--text-secondary)' }}>Encuestas Totales:</span>
                   <span style={{ fontWeight: 800 }}>{ticketInfo.historial_encuestas.total}</span>
                 </div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', borderTop: isDarkMode ? '1px solid rgba(255,255,255,0.05)' : '1px solid #e5e7eb', paddingTop: '0.4rem' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', borderTop: isDarkMode ? '1px solid rgba(255,255,255,0.06)' : '1px solid #e2e8f0', paddingTop: '0.45rem' }}>
                   <span style={{ fontWeight: 600, color: 'var(--text-secondary)' }}>Últimos 30 días:</span>
                   <span style={{ fontWeight: 800, color: ticketInfo.historial_encuestas.ultimos_30_dias > 0 ? '#ef4444' : 'inherit' }}>{ticketInfo.historial_encuestas.ultimos_30_dias}</span>
                 </div>
@@ -1218,41 +1423,194 @@ const EncuestaManual = () => {
             </div>
           )}
 
-          {/* Acción de Guardado */}
-          <div className="premium-card" style={{ padding: '1.5rem' }}>
+          {/* PANEL DE CONTROL */}
+          <div 
+            className="premium-card" 
+            style={{ 
+              padding: '1.75rem', 
+              borderRadius: '1.25rem',
+              background: isDarkMode ? 'rgba(15, 23, 42, 0.45)' : '#ffffff',
+              boxShadow: isDarkMode ? '0 10px 30px rgba(0, 0, 0, 0.2)' : '0 10px 30px rgba(15, 23, 42, 0.02)',
+              border: isDarkMode ? '1px solid rgba(255, 255, 255, 0.06)' : '1px solid rgba(226, 232, 240, 0.8)',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '1.5rem'
+            }}
+          >
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
+              <h3 style={{ margin: 0, color: 'var(--text-primary)', fontSize: '1.1rem', fontWeight: 900, letterSpacing: '0.03em' }}>
+                PANEL DE CONTROL
+              </h3>
+              <span style={{ fontSize: '0.72rem', fontWeight: 800, color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                PROGRESO DEL REGISTRO
+              </span>
+            </div>
+
+            {/* Checklist Items */}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+              {/* 1. Pasaje Vinculado */}
+              <div style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                padding: '0.85rem 1rem',
+                borderRadius: '0.85rem',
+                background: isDarkMode ? 'rgba(15, 23, 42, 0.3)' : '#f8fafc',
+                border: isDarkMode ? '1px solid rgba(255, 255, 255, 0.04)' : '1px solid #f1f5f9'
+              }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+                  <Check 
+                    size={16} 
+                    style={{ 
+                      color: ticketInfo ? '#10b981' : (isDarkMode ? 'rgba(255,255,255,0.2)' : '#cbd5e1'),
+                      strokeWidth: 3
+                    }} 
+                  />
+                  <span style={{ fontWeight: 700, fontSize: '0.85rem', color: 'var(--text-primary)' }}>
+                    1. Pasaje Vinculado
+                  </span>
+                </div>
+                <span style={{ 
+                  fontWeight: 900, 
+                  fontSize: '0.75rem', 
+                  color: ticketInfo ? '#10b981' : '#ef4444',
+                  letterSpacing: '0.02em'
+                }}>
+                  {ticketInfo ? 'COMPLETADA' : 'PENDIENTE'}
+                </span>
+              </div>
+
+              {/* 2. Estado Seleccionado */}
+              <div style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                padding: '0.85rem 1rem',
+                borderRadius: '0.85rem',
+                background: isDarkMode ? 'rgba(15, 23, 42, 0.3)' : '#f8fafc',
+                border: isDarkMode ? '1px solid rgba(255, 255, 255, 0.04)' : '1px solid #f1f5f9'
+              }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+                  <Check 
+                    size={16} 
+                    style={{ 
+                      color: '#10b981',
+                      strokeWidth: 3
+                    }} 
+                  />
+                  <span style={{ fontWeight: 700, fontSize: '0.85rem', color: 'var(--text-primary)' }}>
+                    2. Estado Seleccionado
+                  </span>
+                </div>
+                <span style={{ 
+                  fontWeight: 900, 
+                  fontSize: '0.75rem', 
+                  color: formData.estado === 'COMPLETADA' ? '#10b981' : 
+                         formData.estado === 'NO_CONTESTA' ? (isDarkMode ? '#94a3b8' : '#64748b') :
+                         formData.estado === 'NO_DESEA' ? '#ef4444' :
+                         formData.estado === 'YA_CONTACTADO' ? '#6366f1' : '#f59e0b',
+                  letterSpacing: '0.02em'
+                }}>
+                  {formData.estado === 'COMPLETADA' ? 'COMPLETADA' : 
+                   formData.estado === 'NO_CONTESTA' ? 'NO CONTESTA' :
+                   formData.estado === 'NO_DESEA' ? 'NO DESEA' :
+                   formData.estado === 'YA_CONTACTADO' ? 'CONTACTADO' : 'RELLAMAR'}
+                </span>
+              </div>
+
+              {/* 3. Cuestionario */}
+              {(() => {
+                const quest = getQuestionnaireStatus();
+                return (
+                  <div style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    padding: '0.85rem 1rem',
+                    borderRadius: '0.85rem',
+                    background: isDarkMode ? 'rgba(15, 23, 42, 0.3)' : '#f8fafc',
+                    border: isDarkMode ? '1px solid rgba(255, 255, 255, 0.04)' : '1px solid #f1f5f9'
+                  }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+                      <Check 
+                        size={16} 
+                        style={{ 
+                          color: quest.text === 'COMPLETADA' || quest.text === 'NO REQUERIDO' ? '#10b981' : (isDarkMode ? 'rgba(255,255,255,0.2)' : '#cbd5e1'),
+                          strokeWidth: 3
+                        }} 
+                      />
+                      <span style={{ fontWeight: 700, fontSize: '0.85rem', color: 'var(--text-primary)' }}>
+                        3. Cuestionario
+                      </span>
+                    </div>
+                    <span style={{ 
+                      fontWeight: 900, 
+                      fontSize: '0.75rem', 
+                      color: quest.color,
+                      letterSpacing: '0.02em'
+                    }}>
+                      {quest.text}
+                    </span>
+                  </div>
+                );
+              })()}
+            </div>
+
+            {/* Metadata Box */}
+            <div style={{
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '0.65rem',
+              padding: '1rem 1.25rem',
+              borderRadius: '0.85rem',
+              background: isDarkMode ? 'rgba(0, 0, 0, 0.2)' : '#f1f5f9',
+              border: isDarkMode ? '1px solid rgba(255, 255, 255, 0.02)' : '1px solid #e2e8f0'
+            }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', fontWeight: 600 }}>Tipo Registro:</span>
+                <span style={{ fontSize: '0.82rem', color: 'var(--text-primary)', fontWeight: 800 }}>Manual / Backoffice</span>
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', fontWeight: 600 }}>Fecha Ingreso:</span>
+                <span style={{ fontSize: '0.82rem', color: 'var(--text-primary)', fontWeight: 800 }}>{getFormattedDate()}</span>
+              </div>
+            </div>
+
+            {/* Save Button */}
             <button 
               onClick={handleSave}
               disabled={saving || !ticketInfo}
               style={{ 
                 width: '100%', 
-                padding: '0.85rem', 
+                padding: '0.9rem 1.5rem', 
                 display: 'flex', 
                 alignItems: 'center', 
                 justifyContent: 'center', 
-                gap: '0.6rem', 
+                gap: '0.65rem', 
                 fontSize: '0.95rem',
-                fontWeight: 700,
-                background: 'linear-gradient(135deg, #ef4444 0%, #dc2626 100%)',
-                color: 'white',
+                fontWeight: 800,
+                background: (saving || !ticketInfo)
+                  ? (isDarkMode ? 'rgba(255,255,255,0.08)' : '#e2e8f0')
+                  : 'linear-gradient(135deg, #3b82f6 0%, #005ea4 100%)',
+                color: (saving || !ticketInfo) ? 'var(--text-secondary)' : '#ffffff',
                 border: 'none',
-                borderRadius: '0.75rem',
-                boxShadow: '0 4px 12px rgba(220, 38, 38, 0.3)',
+                borderRadius: '0.85rem',
+                boxShadow: (saving || !ticketInfo) ? 'none' : '0 4px 14px rgba(59, 130, 246, 0.3)',
                 cursor: (saving || !ticketInfo) ? 'not-allowed' : 'pointer',
                 transition: 'all 0.3s cubic-bezier(0.4, 0, 0.2, 1)',
-                textTransform: 'none',
                 opacity: (saving || !ticketInfo) ? 0.6 : 1,
                 transform: 'translateY(0)'
               }}
               onMouseEnter={(e) => {
                 if (!saving && ticketInfo) {
                   e.currentTarget.style.transform = 'translateY(-1px)';
-                  e.currentTarget.style.boxShadow = '0 6px 16px rgba(220, 38, 38, 0.4)';
+                  e.currentTarget.style.boxShadow = '0 6px 20px rgba(59, 130, 246, 0.4)';
                 }
               }}
               onMouseLeave={(e) => {
                 if (!saving && ticketInfo) {
                   e.currentTarget.style.transform = 'translateY(0)';
-                  e.currentTarget.style.boxShadow = '0 4px 12px rgba(220, 38, 38, 0.3)';
+                  e.currentTarget.style.boxShadow = '0 4px 14px rgba(59, 130, 246, 0.3)';
                 }
               }}
             >
@@ -1262,7 +1620,7 @@ const EncuestaManual = () => {
                 <><Save size={20} /> {isEditMode ? 'Guardar Cambios' : 'Guardar Encuesta'}</>
               )}
             </button>
-            <p style={{ margin: '1rem 0 0', fontSize: '0.72rem', color: 'var(--text-secondary)', textAlign: 'center', lineHeight: 1.4 }}>
+            <p style={{ margin: 0, fontSize: '0.72rem', color: 'var(--text-secondary)', textAlign: 'center', lineHeight: 1.45 }}>
               Al guardar, las opiniones se almacenarán en la base de datos y serás redirigido al listado general.
             </p>
           </div>

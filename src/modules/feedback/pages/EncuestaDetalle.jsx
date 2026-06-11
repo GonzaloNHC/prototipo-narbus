@@ -3,10 +3,10 @@ import { useParams, useNavigate } from 'react-router-dom';
 import { 
   ArrowLeft, Star, MessageCircle, Clock, Compass, Award, 
   User, Check, Route, RefreshCw, ShieldAlert, FileText, ClipboardList, Edit2, Trash2,
-  PhoneOff, XCircle
+  PhoneOff, XCircle, UserCheck
 } from 'lucide-react';
 import { useTheme } from '../../../context/ThemeContext';
-import { getEncuestaById, searchTicket, deleteEncuesta } from '../services/feedbackService';
+import { getEncuestaById, searchTicket, deleteEncuesta, updateEncuesta } from '../services/feedbackService';
 import PageTitle from '../../../components/ui/PageTitle';
 
 const SectionCard = ({ title, icon: Icon, children, isDarkMode }) => (
@@ -96,6 +96,69 @@ const EncuestaDetalle = () => {
 
   const [deleteModalOpen, setDeleteModalOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [syncing, setSyncing] = useState(false);
+
+  const handleSyncTicketData = async () => {
+    if (!encuesta || !encuesta.id_pasaje) return;
+    setSyncing(true);
+    try {
+      // 1. Consultar el pasaje en tiempo real en la base de datos de boletos
+      const freshTicketData = await searchTicket(encuesta.id_pasaje);
+      setTicketInfo(freshTicketData);
+
+      // 2. Limpiar y estructurar valores
+      const cleanValue = (val) => {
+        if (!val || val === 'N/A' || val.trim() === '') return '';
+        return val.trim();
+      };
+      
+      const updatedBus = cleanValue(freshTicketData.bus);
+      const updatedConductor1 = cleanValue(freshTicketData.conductor1);
+      const updatedConductor2 = cleanValue(freshTicketData.conductor2);
+      const updatedAuxiliar = cleanValue(freshTicketData.auxiliar);
+
+      // 3. Generar el payload con los campos de la encuesta existentes y los nuevos datos de viaje
+      const payload = {
+        estado: encuesta.estado,
+        fecha_rellamada: encuesta.fecha_rellamada,
+        origen_viaje: encuesta.origen_viaje,
+        historial_pasajero: encuesta.historial_pasajero,
+        experiencia_comentario: encuesta.experiencia_comentario,
+        transporte_anterior: encuesta.transporte_anterior,
+        transporte_anterior_comentario: encuesta.transporte_anterior_comentario,
+        evaluacion_horario_salida: encuesta.evaluacion_horario_salida,
+        sugerencia_horario_salida: encuesta.sugerencia_horario_salida,
+        evaluacion_horario_llegada: encuesta.evaluacion_horario_llegada,
+        sugerencia_horario_llegada: encuesta.sugerencia_horario_llegada,
+        calificacion_limpieza: encuesta.calificacion_limpieza,
+        calificacion_climatizacion: encuesta.calificacion_climatizacion,
+        calificacion_conduccion: encuesta.calificacion_conduccion,
+        calificacion_atencion: encuesta.calificacion_atencion,
+        calificacion_calidad_general: encuesta.calificacion_calidad_general,
+        
+        nombre_pasajero: encuesta.nombre_pasajero || freshTicketData.nombre_pasajero || null,
+        telefono_pasajero: encuesta.telefono_pasajero || freshTicketData.telefono || null,
+        
+        id_pasaje: String(encuesta.id_pasaje),
+        bus: updatedBus || cleanValue(encuesta.bus) || null,
+        conductor1: updatedConductor1 || cleanValue(encuesta.conductor1) || null,
+        conductor2: updatedConductor2 || cleanValue(encuesta.conductor2) || null,
+        auxiliar: updatedAuxiliar || cleanValue(encuesta.auxiliar) || null
+      };
+
+      // 4. Actualizar en la base de datos a través del servicio
+      const updatedSurvey = await updateEncuesta(encuesta.id, payload);
+      
+      // 5. Actualizar el estado local para reflejar los cambios en pantalla
+      setEncuesta(updatedSurvey);
+      alert('¡Datos de tripulación y bus sincronizados y actualizados con éxito!');
+    } catch (err) {
+      console.error('Error syncing ticket data:', err);
+      alert('Ocurrió un error al intentar sincronizar los datos de viaje. Verifique su conexión o intente nuevamente.');
+    } finally {
+      setSyncing(false);
+    }
+  };
 
   const handleDeleteClick = () => {
     setDeleteModalOpen(true);
@@ -215,14 +278,18 @@ const EncuestaDetalle = () => {
                   ? (isDarkMode ? 'rgba(245, 158, 11, 0.08)' : '#fffbeb')
                   : encuesta.estado === 'NO_DESEA'
                     ? (isDarkMode ? 'rgba(239, 68, 68, 0.08)' : '#fef2f2')
-                    : (isDarkMode ? 'rgba(107, 114, 128, 0.08)' : '#f9fafb'),
+                    : encuesta.estado === 'YA_CONTACTADO'
+                      ? (isDarkMode ? 'rgba(99, 102, 241, 0.08)' : '#f5f3ff')
+                      : (isDarkMode ? 'rgba(107, 114, 128, 0.08)' : '#f9fafb'),
               border: encuesta.estado === 'COMPLETADA'
                 ? '1px solid rgba(16, 185, 129, 0.2)'
                 : encuesta.estado === 'RELLAMAR'
                   ? '1px solid rgba(245, 158, 11, 0.2)'
                   : encuesta.estado === 'NO_DESEA'
                     ? '1px solid rgba(239, 68, 68, 0.2)'
-                    : '1px solid rgba(107, 114, 128, 0.2)',
+                    : encuesta.estado === 'YA_CONTACTADO'
+                      ? '1px solid rgba(99, 102, 241, 0.2)'
+                      : '1px solid rgba(107, 114, 128, 0.2)',
               borderRadius: '0.75rem'
             }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
@@ -233,7 +300,9 @@ const EncuestaDetalle = () => {
                       ? '#f59e0b' 
                       : encuesta.estado === 'NO_DESEA'
                         ? '#ef4444'
-                        : '#6b7280'
+                        : encuesta.estado === 'YA_CONTACTADO'
+                          ? '#6366f1'
+                          : '#6b7280'
                 }}>
                   {encuesta.estado === 'COMPLETADA' 
                     ? <Check size={20} /> 
@@ -241,7 +310,9 @@ const EncuestaDetalle = () => {
                       ? <Clock size={20} /> 
                       : encuesta.estado === 'NO_DESEA'
                         ? <XCircle size={20} />
-                        : <PhoneOff size={20} />}
+                        : encuesta.estado === 'YA_CONTACTADO'
+                          ? <UserCheck size={20} />
+                          : <PhoneOff size={20} />}
                 </div>
                 <div>
                   <h4 style={{ margin: 0, color: 'var(--text-primary)', fontSize: '0.9rem', fontWeight: 800 }}>
@@ -252,7 +323,9 @@ const EncuestaDetalle = () => {
                           ? 'Llamar más Tarde' 
                           : encuesta.estado === 'NO_DESEA'
                             ? 'No desea participar'
-                            : 'No Contesta'
+                            : encuesta.estado === 'YA_CONTACTADO'
+                              ? 'Ya Contactado'
+                              : 'No Contesta'
                     }
                   </h4>
                   <p style={{ margin: '0.15rem 0 0', color: 'var(--text-secondary)', fontSize: '0.8rem' }}>
@@ -262,7 +335,9 @@ const EncuestaDetalle = () => {
                         ? `Se agendó rellamada para el ${encuesta.fecha_rellamada ? new Date(encuesta.fecha_rellamada).toLocaleString('es-CL') : 'momento indicado'}.`
                         : encuesta.estado === 'NO_DESEA'
                           ? 'El pasajero atendió la llamada pero rechazó participar.'
-                          : 'El pasajero no respondió la llamada.'}
+                          : encuesta.estado === 'YA_CONTACTADO'
+                            ? 'El pasajero ya fue contactado anteriormente. Se registró este estado para evitar molestarlo con llamadas adicionales, manteniendo un registro de contacto en el sistema.'
+                            : 'El pasajero no respondió la llamada.'}
                   </p>
                 </div>
               </div>
@@ -411,25 +486,27 @@ const EncuestaDetalle = () => {
               marginBottom: '2rem'
             }}>
               <div style={{ 
-                color: encuesta.estado === 'NO_CONTESTA' ? '#6b7280' : (encuesta.estado === 'NO_DESEA' ? '#ef4444' : '#f59e0b'),
-                background: encuesta.estado === 'NO_CONTESTA' ? 'rgba(107, 114, 128, 0.1)' : (encuesta.estado === 'NO_DESEA' ? 'rgba(239, 68, 68, 0.1)' : 'rgba(245, 158, 11, 0.1)'),
+                color: encuesta.estado === 'NO_CONTESTA' ? '#6b7280' : (encuesta.estado === 'NO_DESEA' ? '#ef4444' : (encuesta.estado === 'YA_CONTACTADO' ? '#6366f1' : '#f59e0b')),
+                background: encuesta.estado === 'NO_CONTESTA' ? 'rgba(107, 114, 128, 0.1)' : (encuesta.estado === 'NO_DESEA' ? 'rgba(239, 68, 68, 0.1)' : (encuesta.estado === 'YA_CONTACTADO' ? 'rgba(99, 102, 241, 0.1)' : 'rgba(245, 158, 11, 0.1)')),
                 padding: '1.5rem',
                 borderRadius: '50%',
                 display: 'inline-flex',
                 alignItems: 'center',
                 justifyContent: 'center'
               }}>
-                {encuesta.estado === 'NO_CONTESTA' ? <PhoneOff size={48} /> : encuesta.estado === 'NO_DESEA' ? <XCircle size={48} /> : <Clock size={48} />}
+                {encuesta.estado === 'NO_CONTESTA' ? <PhoneOff size={48} /> : encuesta.estado === 'NO_DESEA' ? <XCircle size={48} /> : encuesta.estado === 'YA_CONTACTADO' ? <UserCheck size={48} /> : <Clock size={48} />}
               </div>
               <div>
                 <h3 style={{ color: 'var(--text-primary)', margin: '0 0 0.5rem', fontWeight: 900, fontSize: '1.3rem' }}>
-                  {encuesta.estado === 'NO_CONTESTA' ? 'Contacto Fallido (No Contesta)' : encuesta.estado === 'NO_DESEA' ? 'Pasajero Rechaza Participar' : 'Contacto Programado para Rellamada'}
+                  {encuesta.estado === 'NO_CONTESTA' ? 'Contacto Fallido (No Contesta)' : encuesta.estado === 'NO_DESEA' ? 'Pasajero Rechaza Participar' : encuesta.estado === 'YA_CONTACTADO' ? 'Cliente Ya Contactado' : 'Contacto Programado para Rellamada'}
                 </h3>
                 <p style={{ color: 'var(--text-secondary)', fontSize: '0.9rem', maxWidth: '500px', margin: '0 auto', lineHeight: 1.6 }}>
                   {encuesta.estado === 'NO_CONTESTA' 
                     ? 'No se registran respuestas de satisfacción debido a que el contacto telefónico no pudo concretarse. El caso queda cerrado con fines estadísticos.'
                     : encuesta.estado === 'NO_DESEA'
                     ? 'El pasajero atendió la llamada pero manifestó explícitamente que no desea participar en la encuesta de satisfacción. El caso queda cerrado de forma definitiva.'
+                    : encuesta.estado === 'YA_CONTACTADO'
+                    ? 'El pasajero ya fue contactado anteriormente. Se registró este estado para evitar molestarlo con llamadas adicionales, manteniendo un registro de contacto en el sistema.'
                     : `Este caso de encuesta se encuentra pendiente. La llamada para recopilar las calificaciones se ha programado para el día ${encuesta.fecha_rellamada ? new Date(encuesta.fecha_rellamada).toLocaleString('es-CL') : 'indicado'}.`}
                 </p>
               </div>
@@ -443,11 +520,44 @@ const EncuestaDetalle = () => {
           
           {/* Ficha del Pasaje de raw */}
           <div className="premium-card" style={{ padding: '1.5rem', border: '1px solid var(--border-color)' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', marginBottom: '1.25rem' }}>
-              <div style={{ color: 'var(--brand-primary)' }}><FileText size={18} /></div>
-              <h4 style={{ margin: 0, color: 'var(--text-primary)', fontSize: '0.85rem', fontWeight: 800, textTransform: 'uppercase' }}>
-                Pasaje Vinculado
-              </h4>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '1.25rem' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
+                <div style={{ color: 'var(--brand-primary)' }}><FileText size={18} /></div>
+                <h4 style={{ margin: 0, color: 'var(--text-primary)', fontSize: '0.85rem', fontWeight: 800, textTransform: 'uppercase' }}>
+                  Pasaje Vinculado
+                </h4>
+              </div>
+              {encuesta.id_pasaje && (
+                <button
+                  onClick={handleSyncTicketData}
+                  disabled={syncing}
+                  style={{
+                    background: 'none',
+                    border: 'none',
+                    color: 'var(--brand-primary)',
+                    cursor: 'pointer',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '0.3rem',
+                    fontSize: '0.78rem',
+                    fontWeight: 700,
+                    padding: '0.25rem 0.5rem',
+                    borderRadius: '0.55rem',
+                    transition: 'all 0.2s',
+                    opacity: syncing ? 0.6 : 1
+                  }}
+                  onMouseEnter={(e) => {
+                    e.currentTarget.style.background = isDarkMode ? 'rgba(59, 130, 246, 0.1)' : 'rgba(59, 130, 246, 0.05)';
+                  }}
+                  onMouseLeave={(e) => {
+                    e.currentTarget.style.background = 'none';
+                  }}
+                  title="Sincronizar y actualizar datos del viaje desde el sistema de pasajes"
+                >
+                  <RefreshCw size={13} className={syncing ? 'animate-spin' : ''} />
+                  Sincronizar
+                </button>
+              )}
             </div>
             
             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', marginBottom: '1.5rem' }}>

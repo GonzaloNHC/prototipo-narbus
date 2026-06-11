@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { 
   Plus, Eye, Search, Filter, RefreshCw, ClipboardList, 
   Star, Compass, Calendar, Award, MessageSquare, ShieldAlert, Edit2, Trash2,
-  PhoneCall, Download, MoreVertical
+  PhoneCall, Download, MoreVertical, UserCheck
 } from 'lucide-react';
 import { useTheme } from '../../../context/ThemeContext';
 import { getEncuestasList, deleteEncuesta } from '../services/feedbackService';
@@ -88,6 +88,25 @@ const FeedbackEncuestas = () => {
   const [currentPage, setCurrentPage] = useState(1);
   const itemsPerPage = 10;
 
+  const [startDate, setStartDate] = useState('');
+  const [endDate, setEndDate] = useState('');
+
+  const dateFilteredEncuestas = useMemo(() => {
+    return encuestas.filter(e => {
+      let matchesDate = true;
+      if (startDate || endDate) {
+        const createdDateStr = (e.creado_en || '').substring(0, 10); // "YYYY-MM-DD"
+        if (startDate && createdDateStr < startDate) {
+          matchesDate = false;
+        }
+        if (endDate && createdDateStr > endDate) {
+          matchesDate = false;
+        }
+      }
+      return matchesDate;
+    });
+  }, [encuestas, startDate, endDate]);
+
   useEffect(() => {
     const closeActionsMenu = () => setOpenActionsId(null);
     document.addEventListener('click', closeActionsMenu);
@@ -162,20 +181,28 @@ const FeedbackEncuestas = () => {
       doc.setFont('helvetica', 'normal');
       doc.setFontSize(9);
       doc.setTextColor(75, 85, 99); // Slate-600 grey
-      doc.text(`Fecha de Emisión: ${today}  |  Generado por: Dashboard Analítico`, 14, 25);
+      let dateRangeStr = 'Todos los registros';
+      if (startDate && endDate) {
+        dateRangeStr = `${startDate} a ${endDate}`;
+      } else if (startDate) {
+        dateRangeStr = `Desde ${startDate}`;
+      } else if (endDate) {
+        dateRangeStr = `Hasta ${endDate}`;
+      }
+      doc.text(`Fecha de Emisión: ${today}  |  Rango: ${dateRangeStr}`, 14, 25);
       doc.text('Módulo de Feedback de Pasajeros y Calidad de Servicio a Bordo', 14, 30);
 
       // Calcular los promedios restantes de calificaciones de la encuesta
       const promClima = completadasCount > 0 
-        ? (encuestas.reduce((acc, e) => acc + (e.calificacion_climatizacion || 0), 0) / completadasCount).toFixed(1) 
+        ? (dateFilteredEncuestas.reduce((acc, e) => acc + (e.calificacion_climatizacion || 0), 0) / completadasCount).toFixed(1) 
         : '0.0';
 
       const promConduccion = completadasCount > 0 
-        ? (encuestas.reduce((acc, e) => acc + (e.calificacion_conduccion || 0), 0) / completadasCount).toFixed(1) 
+        ? (dateFilteredEncuestas.reduce((acc, e) => acc + (e.calificacion_conduccion || 0), 0) / completadasCount).toFixed(1) 
         : '0.0';
 
       const promAtencion = completadasCount > 0 
-        ? (encuestas.reduce((acc, e) => acc + (e.calificacion_atencion || 0), 0) / completadasCount).toFixed(1) 
+        ? (dateFilteredEncuestas.reduce((acc, e) => acc + (e.calificacion_atencion || 0), 0) / completadasCount).toFixed(1) 
         : '0.0';
 
       // 2. Sección de KPIs en Bloques (Resumen Ejecutivo)
@@ -193,65 +220,78 @@ const FeedbackEncuestas = () => {
 
       // Card 1: TOTAL CONTACTADOS
       doc.setFillColor(255, 255, 255);
-      doc.roundedRect(14, 56, 34, 22, 1.5, 1.5, 'FD');
+      doc.roundedRect(14, 56, 27, 22, 1.5, 1.5, 'FD');
       doc.setFillColor(59, 130, 246); // Blue left stripe
       doc.rect(14, 56, 1.5, 22, 'F');
-      doc.setFontSize(6.5);
+      doc.setFontSize(5.5);
       doc.setTextColor(107, 114, 128);
       doc.text('TOTAL CONTACTADOS', 17, 62);
-      doc.setFontSize(10.5);
+      doc.setFontSize(10);
       doc.setTextColor(15, 23, 42);
-      doc.text(`${totalCount} ${totalCount === 1 ? 'pasajero' : 'pasajeros'}`, 17, 72);
+      doc.text(`${totalCount} Pax`, 17, 72);
 
       // Card 2: COMPLETADAS
       doc.setFillColor(255, 255, 255);
-      doc.roundedRect(51, 56, 34, 22, 1.5, 1.5, 'FD');
+      doc.roundedRect(45, 56, 27, 22, 1.5, 1.5, 'FD');
       doc.setFillColor(16, 185, 129); // Emerald left stripe
-      doc.rect(51, 56, 1.5, 22, 'F');
-      doc.setFontSize(6.5);
+      doc.rect(45, 56, 1.5, 22, 'F');
+      doc.setFontSize(5.5);
       doc.setTextColor(107, 114, 128);
-      doc.text('ENCUESTAS COMPLETADAS', 54, 62);
-      doc.setFontSize(10.5);
+      doc.text('COMPLETADAS', 48, 62);
+      doc.setFontSize(10);
       doc.setTextColor(15, 23, 42);
-      doc.text(`${completadasCount} ${completadasCount === 1 ? 'encuesta' : 'encuestas'}`, 54, 72);
+      doc.text(`${completadasCount}`, 48, 72);
 
-      // Card 3: RELLAMADAS
+      // Card 3: YA CONTACTADOS
+      const yaContactadoCount = dateFilteredEncuestas.filter(e => e.estado === 'YA_CONTACTADO').length;
       doc.setFillColor(255, 255, 255);
-      doc.roundedRect(88, 56, 34, 22, 1.5, 1.5, 'FD');
+      doc.roundedRect(76, 56, 27, 22, 1.5, 1.5, 'FD');
+      doc.setFillColor(99, 102, 241); // Indigo left stripe
+      doc.rect(76, 56, 1.5, 22, 'F');
+      doc.setFontSize(5.5);
+      doc.setTextColor(107, 114, 128);
+      doc.text('YA CONTACTADOS', 79, 62);
+      doc.setFontSize(10);
+      doc.setTextColor(15, 23, 42);
+      doc.text(`${yaContactadoCount}`, 79, 72);
+
+      // Card 4: RELLAMADAS
+      doc.setFillColor(255, 255, 255);
+      doc.roundedRect(107, 56, 27, 22, 1.5, 1.5, 'FD');
       doc.setFillColor(245, 158, 11); // Amber left stripe
-      doc.rect(88, 56, 1.5, 22, 'F');
-      doc.setFontSize(6.5);
+      doc.rect(107, 56, 1.5, 22, 'F');
+      doc.setFontSize(5.5);
       doc.setTextColor(107, 114, 128);
-      doc.text('RELLAMADAS AGENDADAS', 91, 62);
-      doc.setFontSize(10.5);
+      doc.text('RELLAMADAS AGEND.', 110, 62);
+      doc.setFontSize(10);
       doc.setTextColor(245, 158, 11);
-      doc.text(`${pendingCount} ${pendingCount === 1 ? 'pendiente' : 'pendientes'}`, 91, 72);
+      doc.text(`${pendingCount}`, 110, 72);
 
-      // Card 4: SIN RESPUESTA (NO CONTESTA)
-      const noContestaCount = encuestas.filter(e => e.estado === 'NO_CONTESTA').length;
+      // Card 5: NO CONTESTA
+      const noContestaCount = dateFilteredEncuestas.filter(e => e.estado === 'NO_CONTESTA').length;
       doc.setFillColor(255, 255, 255);
-      doc.roundedRect(125, 56, 34, 22, 1.5, 1.5, 'FD');
+      doc.roundedRect(138, 56, 27, 22, 1.5, 1.5, 'FD');
       doc.setFillColor(107, 114, 128); // Slate left stripe
-      doc.rect(125, 56, 1.5, 22, 'F');
-      doc.setFontSize(6.5);
+      doc.rect(138, 56, 1.5, 22, 'F');
+      doc.setFontSize(5.5);
       doc.setTextColor(107, 114, 128);
-      doc.text('NO CONTESTA', 128, 62);
-      doc.setFontSize(10.5);
+      doc.text('NO CONTESTA', 141, 62);
+      doc.setFontSize(10);
       doc.setTextColor(107, 114, 128);
-      doc.text(`${noContestaCount} ${noContestaCount === 1 ? 'llamada' : 'llamadas'}`, 128, 72);
+      doc.text(`${noContestaCount}`, 141, 72);
 
-      // Card 5: NO DESEA PARTICIPAR
-      const noDeseaCount = encuestas.filter(e => e.estado === 'NO_DESEA').length;
+      // Card 6: NO DESEA PARTICIPAR
+      const noDeseaCount = dateFilteredEncuestas.filter(e => e.estado === 'NO_DESEA').length;
       doc.setFillColor(255, 255, 255);
-      doc.roundedRect(162, 56, 34, 22, 1.5, 1.5, 'FD');
+      doc.roundedRect(169, 56, 27, 22, 1.5, 1.5, 'FD');
       doc.setFillColor(239, 68, 68); // Red left stripe
-      doc.rect(162, 56, 1.5, 22, 'F');
-      doc.setFontSize(6.5);
+      doc.rect(169, 56, 1.5, 22, 'F');
+      doc.setFontSize(5.5);
       doc.setTextColor(107, 114, 128);
-      doc.text('RECHAZARON PARTICIPAR', 165, 62);
-      doc.setFontSize(10.5);
+      doc.text('RECHAZARON PART.', 172, 62);
+      doc.setFontSize(10);
       doc.setTextColor(239, 68, 68);
-      doc.text(`${noDeseaCount} ${noDeseaCount === 1 ? 'pasajero' : 'pasajeros'}`, 165, 72);
+      doc.text(`${noDeseaCount}`, 172, 72);
 
       // Fila 2: Índices de Satisfacción Promedio (5 Tarjetas)
       doc.setFillColor(15, 23, 42);
@@ -338,7 +378,7 @@ const FeedbackEncuestas = () => {
         return 5;
       };
 
-      const sortedEncuestas = [...encuestas].sort((a, b) => {
+      const sortedEncuestas = [...dateFilteredEncuestas].sort((a, b) => {
         const wA = getEstadoWeight(a.estado);
         const wB = getEstadoWeight(b.estado);
         if (wA !== wB) return wA - wB;
@@ -356,6 +396,8 @@ const FeedbackEncuestas = () => {
             ? new Date(e.fecha_rellamada).toLocaleDateString('es-CL', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
             : '';
           estadoLabel = `Rellamar (${dateStr})`;
+        } else if (e.estado === 'YA_CONTACTADO') {
+          estadoLabel = 'Ya Contactado';
         }
 
         const formatRating = (val) => (val !== null && val !== undefined) ? `${val}.0` : '-';
@@ -379,12 +421,15 @@ const FeedbackEncuestas = () => {
         let opinion = 'Sin comentarios';
         if (e.estado === 'RELLAMAR') {
           opinion = '(Llamada agendada para más tarde)';
+        } else if (e.estado === 'YA_CONTACTADO') {
+          opinion = '(Ya cuenta con encuesta contestada)';
         } else if (commentsList.length > 0) {
           opinion = commentsList.join('\n\n');
         }
 
         return [
           `#${e.id_pasaje}`,
+          e.nombre_pasajero || 'N/A',
           e.origen_viaje ? e.origen_viaje.replace(/_/g, ' ') : 'N/A',
           estadoLabel,
           ratings,
@@ -394,7 +439,7 @@ const FeedbackEncuestas = () => {
 
       autoTable(doc, {
         startY: 132,
-        head: [['ID Pasaje', 'Origen Viaje', 'Estado / Contacto', 'Calificaciones', 'Comentarios / Opinión']],
+        head: [['ID Pasaje', 'Cliente', 'Origen Viaje', 'Estado / Contacto', 'Calificaciones', 'Comentarios / Opinión']],
         body: tableData,
         styles: {
           font: 'helvetica',
@@ -415,18 +460,19 @@ const FeedbackEncuestas = () => {
           valign: 'top'
         },
         columnStyles: {
-          0: { cellWidth: 18, fontStyle: 'bold' },
-          1: { cellWidth: 30 },
-          2: { cellWidth: 35 },
-          3: { cellWidth: 32 },
-          4: { cellWidth: 67 }
+          0: { cellWidth: 16, fontStyle: 'bold' },
+          1: { cellWidth: 25 },
+          2: { cellWidth: 24 },
+          3: { cellWidth: 27 },
+          4: { cellWidth: 28 },
+          5: { cellWidth: 62 }
         },
         theme: 'striped',
         margin: { top: 10, left: 14, right: 14, bottom: 15 },
         didParseCell: function(data) {
           if (data.section === 'body') {
-            // Columna 2: Estado / Contacto - Colorear dinámicamente
-            if (data.column.index === 2) {
+            // Columna 3: Estado / Contacto - Colorear dinámicamente
+            if (data.column.index === 3) {
               const statusText = data.cell.text.join('\n');
               if (statusText.startsWith('Completada')) {
                 data.cell.styles.textColor = [16, 185, 129]; // Emerald Green
@@ -434,11 +480,14 @@ const FeedbackEncuestas = () => {
               } else if (statusText.startsWith('Rellamar')) {
                 data.cell.styles.textColor = [245, 158, 11]; // Amber/Orange
                 data.cell.styles.fontStyle = 'bold';
+              } else if (statusText.startsWith('Ya Contactado')) {
+                data.cell.styles.textColor = [99, 102, 241]; // Indigo
+                data.cell.styles.fontStyle = 'bold';
               }
             }
 
-            // Columna 4: Comentarios / Opinión - Resaltar sugerencias (Gris claro para impresión B&W de alta visibilidad)
-            if (data.column.index === 4) {
+            // Columna 5: Comentarios / Opinión - Resaltar sugerencias (Gris claro para impresión B&W de alta visibilidad)
+            if (data.column.index === 5) {
               const cellText = data.cell.text.join('\n');
               if (cellText.includes('Surg. Salida') || cellText.includes('Surg. Llegada')) {
                 data.cell.styles.fillColor = [243, 244, 246]; // Light Grey background #f3f4f6 (excellent B&W print shade)
@@ -447,7 +496,7 @@ const FeedbackEncuestas = () => {
           }
         },
         didDrawCell: function(data) {
-          if (data.section === 'body' && data.column.index === 4) {
+          if (data.section === 'body' && data.column.index === 5) {
             const cellText = data.cell.text.join('\n');
             if (cellText.includes('Surg. Salida') || cellText.includes('Surg. Llegada')) {
               // Dibujar un recuadro limpio en Gris Oscuro en el contorno de la celda
@@ -484,36 +533,46 @@ const FeedbackEncuestas = () => {
   };
 
   // Filtrado de encuestas según término de búsqueda (id_pasaje) y filtro de estado, ordenadas por Completada, Rellamar, No Contesta, No desea participar
-  const filteredEncuestas = encuestas
-    .filter(e => {
-      const matchesSearch = !searchTerm.trim() || (e.id_pasaje || '').toLowerCase().includes(searchTerm.toLowerCase());
-      
-      let matchesStatus = true;
-      if (statusFilter === 'COMPLETADA') {
-        matchesStatus = e.estado === 'COMPLETADA' || !e.estado;
-      } else if (statusFilter === 'NO_CONTESTA') {
-        matchesStatus = e.estado === 'NO_CONTESTA';
-      } else if (statusFilter === 'NO_DESEA') {
-        matchesStatus = e.estado === 'NO_DESEA';
-      } else if (statusFilter === 'RELLAMAR') {
-        matchesStatus = e.estado === 'RELLAMAR';
-      }
-      
-      return matchesSearch && matchesStatus;
-    })
-    .sort((a, b) => {
-      const getWeight = (st) => {
-        if (!st || st === 'COMPLETADA') return 1;
-        if (st === 'RELLAMAR') return 2;
-        if (st === 'NO_DESEA') return 3;
-        if (st === 'NO_CONTESTA') return 4;
-        return 5;
-      };
-      const wA = getWeight(a.estado);
-      const wB = getWeight(b.estado);
-      if (wA !== wB) return wA - wB;
-      return new Date(b.creado_en) - new Date(a.creado_en);
-    });
+  // Reset page when search, status filter or dates change
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [searchTerm, statusFilter, startDate, endDate]);
+
+  const filteredEncuestas = useMemo(() => {
+    return dateFilteredEncuestas
+      .filter(e => {
+        const matchesSearch = !searchTerm.trim() || (e.id_pasaje || '').toLowerCase().includes(searchTerm.toLowerCase());
+        
+        let matchesStatus = true;
+        if (statusFilter === 'COMPLETADA') {
+          matchesStatus = e.estado === 'COMPLETADA' || !e.estado;
+        } else if (statusFilter === 'YA_CONTACTADO') {
+          matchesStatus = e.estado === 'YA_CONTACTADO';
+        } else if (statusFilter === 'NO_CONTESTA') {
+          matchesStatus = e.estado === 'NO_CONTESTA';
+        } else if (statusFilter === 'NO_DESEA') {
+          matchesStatus = e.estado === 'NO_DESEA';
+        } else if (statusFilter === 'RELLAMAR') {
+          matchesStatus = e.estado === 'RELLAMAR';
+        }
+        
+        return matchesSearch && matchesStatus;
+      })
+      .sort((a, b) => {
+        const getWeight = (st) => {
+          if (!st || st === 'COMPLETADA') return 1;
+          if (st === 'YA_CONTACTADO') return 2;
+          if (st === 'RELLAMAR') return 3;
+          if (st === 'NO_DESEA') return 4;
+          if (st === 'NO_CONTESTA') return 5;
+          return 6;
+        };
+        const wA = getWeight(a.estado);
+        const wB = getWeight(b.estado);
+        if (wA !== wB) return wA - wB;
+        return new Date(b.creado_en) - new Date(a.creado_en);
+      });
+  }, [dateFilteredEncuestas, searchTerm, statusFilter]);
 
   // Paginated encuestas
   const paginatedEncuestas = useMemo(() => {
@@ -522,11 +581,6 @@ const FeedbackEncuestas = () => {
   }, [filteredEncuestas, currentPage]);
 
   const totalPages = Math.ceil(filteredEncuestas.length / itemsPerPage);
-
-  // Reset page when search or status filter changes
-  useEffect(() => {
-    setCurrentPage(1);
-  }, [searchTerm, statusFilter]);
 
   const getPageNumbers = () => {
     const pages = [];
@@ -546,21 +600,21 @@ const FeedbackEncuestas = () => {
     return pages;
   };
 
-  // Cálculo dinámico de KPIs basados en el listado completo (para consistencia global)
-  const totalCount = encuestas.length;
-  const completadasCount = encuestas.filter(e => e.estado === 'COMPLETADA' || !e.estado).length;
-  const pendingCount = encuestas.filter(e => e.estado === 'RELLAMAR').length;
+  // Cálculo dinámico de KPIs basados en el listado filtrado por fecha (para consistencia global)
+  const totalCount = dateFilteredEncuestas.length;
+  const completadasCount = dateFilteredEncuestas.filter(e => e.estado === 'COMPLETADA' || !e.estado).length;
+  const pendingCount = dateFilteredEncuestas.filter(e => e.estado === 'RELLAMAR').length;
   
   const promCalidad = completadasCount > 0 
-    ? (encuestas.reduce((acc, e) => acc + (e.calificacion_calidad_general || 0), 0) / completadasCount).toFixed(1) 
+    ? (dateFilteredEncuestas.reduce((acc, e) => acc + (e.calificacion_calidad_general || 0), 0) / completadasCount).toFixed(1) 
     : '0.0';
 
   const promLimpieza = completadasCount > 0 
-    ? (encuestas.reduce((acc, e) => acc + (e.calificacion_limpieza || 0), 0) / completadasCount).toFixed(1) 
+    ? (dateFilteredEncuestas.reduce((acc, e) => acc + (e.calificacion_limpieza || 0), 0) / completadasCount).toFixed(1) 
     : '0.0';
 
   const pctNuevos = completadasCount > 0
-    ? ((encuestas.filter(e => e.historial_pasajero === 'PRIMER_VIAJE').length / completadasCount) * 100).toFixed(0)
+    ? ((dateFilteredEncuestas.filter(e => e.historial_pasajero === 'PRIMER_VIAJE').length / completadasCount) * 100).toFixed(0)
     : '0';
 
   return (
@@ -700,24 +754,23 @@ const FeedbackEncuestas = () => {
         {/* Barra de Filtros */}
         <div style={{ 
           display: 'flex', 
-          justifyContent: 'space-between', 
-          alignItems: 'center', 
-          gap: '1.5rem', 
-          marginBottom: '1.5rem',
-          flexWrap: 'wrap'
+          flexDirection: 'column',
+          gap: '1.25rem', 
+          marginBottom: '1.5rem'
         }}>
-          <h3 style={{ margin: 0, color: 'var(--text-primary)', fontSize: '1.1rem', fontWeight: 800 }}>
-            Historial de Encuestas a Bordo
-          </h3>
-          
-          <div style={{ display: 'flex', gap: '1rem', alignItems: 'center', flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '1rem' }}>
+            <h3 style={{ margin: 0, color: 'var(--text-primary)', fontSize: '1.1rem', fontWeight: 800 }}>
+              Historial de Encuestas a Bordo
+            </h3>
+            
             {/* Status Pills */}
             <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
               {[
                 { id: 'ALL', label: 'Todos', count: totalCount, color: 'var(--brand-primary)' },
                 { id: 'COMPLETADA', label: 'Completadas', count: completadasCount, color: '#10b981' },
-                { id: 'NO_CONTESTA', label: 'No Contesta', count: encuestas.filter(e => e.estado === 'NO_CONTESTA').length, color: '#6b7280' },
-                { id: 'NO_DESEA', label: 'No desea participar', count: encuestas.filter(e => e.estado === 'NO_DESEA').length, color: '#ef4444' },
+                { id: 'YA_CONTACTADO', label: 'Ya Contactado', count: dateFilteredEncuestas.filter(e => e.estado === 'YA_CONTACTADO').length, color: '#6366f1' },
+                { id: 'NO_CONTESTA', label: 'No Contesta', count: dateFilteredEncuestas.filter(e => e.estado === 'NO_CONTESTA').length, color: '#6b7280' },
+                { id: 'NO_DESEA', label: 'No desea participar', count: dateFilteredEncuestas.filter(e => e.estado === 'NO_DESEA').length, color: '#ef4444' },
                 { id: 'RELLAMAR', label: 'Llamar más Tarde', count: pendingCount, color: '#f59e0b' }
               ].map((pill) => {
                 const isActive = statusFilter === pill.id;
@@ -776,6 +829,83 @@ const FeedbackEncuestas = () => {
                   </button>
                 );
               })}
+            </div>
+          </div>
+
+          <div style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            gap: '1.5rem',
+            flexWrap: 'wrap',
+            paddingTop: '1rem',
+            borderTop: isDarkMode ? '1px dashed rgba(255, 255, 255, 0.08)' : '1px dashed #e2e8f0'
+          }}>
+            {/* Rango de Fechas */}
+            <div style={{ display: 'flex', gap: '1rem', alignItems: 'center', flexWrap: 'wrap' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                <span style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-secondary)' }}>Desde:</span>
+                <input 
+                  type="date" 
+                  value={startDate} 
+                  onChange={(e) => setStartDate(e.target.value)} 
+                  style={{
+                    padding: '0.45rem 0.75rem',
+                    background: isDarkMode ? 'rgba(15, 23, 42, 0.6)' : '#fff',
+                    border: isDarkMode ? '1px solid rgba(255, 255, 255, 0.1)' : '1px solid var(--border-color)',
+                    borderRadius: '0.65rem',
+                    color: 'var(--text-primary)',
+                    fontSize: '0.82rem',
+                    outline: 'none',
+                    transition: 'all 0.2s'
+                  }}
+                  onFocus={(e) => e.currentTarget.style.borderColor = 'var(--brand-primary)'}
+                  onBlur={(e) => e.currentTarget.style.borderColor = isDarkMode ? 'rgba(255, 255, 255, 0.1)' : 'var(--border-color)'}
+                />
+              </div>
+
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                <span style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-secondary)' }}>Hasta:</span>
+                <input 
+                  type="date" 
+                  value={endDate} 
+                  onChange={(e) => setEndDate(e.target.value)} 
+                  style={{
+                    padding: '0.45rem 0.75rem',
+                    background: isDarkMode ? 'rgba(15, 23, 42, 0.6)' : '#fff',
+                    border: isDarkMode ? '1px solid rgba(255, 255, 255, 0.1)' : '1px solid var(--border-color)',
+                    borderRadius: '0.65rem',
+                    color: 'var(--text-primary)',
+                    fontSize: '0.82rem',
+                    outline: 'none',
+                    transition: 'all 0.2s'
+                  }}
+                  onFocus={(e) => e.currentTarget.style.borderColor = 'var(--brand-primary)'}
+                  onBlur={(e) => e.currentTarget.style.borderColor = isDarkMode ? 'rgba(255, 255, 255, 0.1)' : 'var(--border-color)'}
+                />
+              </div>
+
+              {(startDate || endDate) && (
+                <button
+                  onClick={() => {
+                    setStartDate('');
+                    setEndDate('');
+                  }}
+                  style={{
+                    padding: '0.45rem 0.85rem',
+                    borderRadius: '0.65rem',
+                    background: isDarkMode ? 'rgba(239, 68, 68, 0.1)' : '#fef2f2',
+                    border: '1px solid rgba(239, 68, 68, 0.2)',
+                    color: '#ef4444',
+                    fontSize: '0.78rem',
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                    transition: 'all 0.2s'
+                  }}
+                >
+                  Limpiar Fechas
+                </button>
+              )}
             </div>
 
             {/* Search Input */}
@@ -877,6 +1007,19 @@ const FeedbackEncuestas = () => {
                             </span>
                           )}
                         </div>
+                      ) : e.estado === 'YA_CONTACTADO' ? (
+                        <span style={{ 
+                          padding: '0.25rem 0.5rem', 
+                          borderRadius: '0.35rem', 
+                          fontSize: '0.82rem', 
+                          fontWeight: 800,
+                          background: 'rgba(99, 102, 241, 0.1)',
+                          color: '#6366f1',
+                          display: 'inline-block',
+                          width: 'fit-content'
+                        }}>
+                          Ya Contactado
+                        </span>
                       ) : e.estado === 'NO_CONTESTA' ? (
                         <span style={{ 
                           padding: '0.25rem 0.5rem', 
