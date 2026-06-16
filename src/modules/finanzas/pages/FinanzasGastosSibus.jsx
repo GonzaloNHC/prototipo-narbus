@@ -7,7 +7,7 @@ import {
   Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis
 } from 'recharts';
 import { useTheme } from '../../../context/ThemeContext';
-import { getBancos, getCaja, getSibusGastosIngresos } from '../services/finanzasService';
+import { dispatchDefontanaWorkflow, getBancos, getCaja, getDefontanaWorkflowStatus, getSibusGastosIngresos } from '../services/finanzasService';
 import { getLastWeekDateRange } from '../../../utils/dateRanges';
 import PageTitle from '../../../components/ui/PageTitle';
 
@@ -145,6 +145,8 @@ const FinanzasGastosSibus = () => {
   const [selectedAgencia, setSelectedAgencia] = useState('');
   const [selectedConcepto, setSelectedConcepto] = useState('');
   const [selectedOrigen, setSelectedOrigen] = useState('');
+  const [workflowLoading, setWorkflowLoading] = useState(false);
+  const [workflowMessage, setWorkflowMessage] = useState('');
 
   const fetchData = async () => {
     setLoading(true);
@@ -178,6 +180,45 @@ const FinanzasGastosSibus = () => {
   useEffect(() => {
     fetchData();
   }, []);
+
+  const waitForDefontanaWorkflow = async () => {
+    const maxAttempts = 80;
+    const intervalMs = 15000;
+
+    for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+      const run = await getDefontanaWorkflowStatus();
+      if (run.status === 'completed') {
+        if (run.conclusion === 'success') {
+          setWorkflowMessage('Defontana actualizado correctamente. Refrescando datos...');
+          await fetchData();
+        } else {
+          setWorkflowMessage(`Defontana termino con estado: ${run.conclusion || 'sin resultado'}.`);
+        }
+        return;
+      }
+
+      const label = run.status === 'in_progress' ? 'en ejecucion' : 'en cola';
+      setWorkflowMessage(`Defontana ${label}. Esperando termino...`);
+      await new Promise(resolve => setTimeout(resolve, intervalMs));
+    }
+
+    setWorkflowMessage('Defontana sigue ejecutandose. Puedes revisar nuevamente en unos minutos.');
+  };
+
+  const handleDispatchDefontana = async () => {
+    setWorkflowLoading(true);
+    setWorkflowMessage('Iniciando actualizacion Defontana...');
+    try {
+      await dispatchDefontanaWorkflow();
+      await new Promise(resolve => setTimeout(resolve, 5000));
+      await waitForDefontanaWorkflow();
+    } catch (error) {
+      const detail = error?.response?.data?.detail || 'No se pudo iniciar la actualizacion de Defontana.';
+      setWorkflowMessage(detail);
+    } finally {
+      setWorkflowLoading(false);
+    }
+  };
 
   useEffect(() => {
     if (fechaInicio && fechaFin) {
@@ -283,14 +324,28 @@ const FinanzasGastosSibus = () => {
       {/* HEADER */}
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-6">
         <PageTitle icon={Wallet} title="Gastos" subtitle="Control operativo de egresos registrados en Sibus y Defontana." color="#6366f1" />
-        <button
-          onClick={fetchData}
-          disabled={loading}
-          className="flex items-center justify-center w-10 h-10 bg-indigo-500/10 hover:bg-indigo-500/20 text-indigo-500 rounded-xl disabled:opacity-50 transition-all duration-200 cursor-pointer self-end sm:self-auto"
-          title="Actualizar datos"
-        >
-          <RefreshCw size={16} className={loading ? 'animate-spin' : ''} />
-        </button>
+        <div className="flex flex-col items-end gap-2 sm:flex-row sm:items-center">
+          {workflowMessage && (
+            <span className="max-w-[320px] text-right text-xs font-bold text-[var(--text-secondary)]">{workflowMessage}</span>
+          )}
+          <button
+            onClick={handleDispatchDefontana}
+            disabled={workflowLoading}
+            className="flex h-10 items-center justify-center gap-2 rounded-xl bg-emerald-500/10 px-4 text-sm font-extrabold text-emerald-600 transition-all duration-200 hover:bg-emerald-500/20 disabled:cursor-not-allowed disabled:opacity-50 dark:text-emerald-400"
+            title="Actualizar Defontana"
+          >
+            <RefreshCw size={16} className={workflowLoading ? 'animate-spin' : ''} />
+            {workflowLoading ? 'Actualizando...' : 'Defontana'}
+          </button>
+          <button
+            onClick={fetchData}
+            disabled={loading}
+            className="flex items-center justify-center w-10 h-10 bg-indigo-500/10 hover:bg-indigo-500/20 text-indigo-500 rounded-xl disabled:opacity-50 transition-all duration-200 cursor-pointer self-end sm:self-auto"
+            title="Actualizar datos"
+          >
+            <RefreshCw size={16} className={loading ? 'animate-spin' : ''} />
+          </button>
+        </div>
       </div>
 
       {/* FILTER BAR */}
