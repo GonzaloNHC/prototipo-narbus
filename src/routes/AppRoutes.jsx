@@ -42,6 +42,8 @@ import EncargosDashboard from '../modules/custodia/pages/EncargosDashboard'
 
 import PeajesDashboard from '../modules/peajes/pages/PeajesDashboard'
 import TallerDashboard from '../modules/taller/pages/TallerDashboard'
+import PagovacacionesDashboard from '../modules/pagovacaciones/pages/PagovacacionesDashboard'
+import PagovacacionesMonitor from '../modules/pagovacaciones/pages/PagovacacionesMonitor'
 
 const ROLES_ADMIN = ['Administrador'];
 const ROLES_ADMIN_FLOTA = ['Administrador', 'Analista de Flota'];
@@ -86,6 +88,11 @@ function AppRoutes() {
       <Route element={<PrivateLayoutWrapper allowedRoles={ROLES_ADMIN_FLOTA} />}>
         <Route path="/combustible" element={<CombustibleDashboard />} />
         <Route path="/peajes" element={<PeajesDashboard />} />
+        <Route path="/pagovacaciones" element={<Navigate to="/pagovacaciones/monitor" replace />} />
+        <Route path="/pagovacaciones/monitor" element={<PagovacacionesMonitor />} />
+        <Route path="/pagovacaciones/empleados" element={<PagovacacionesDashboard initialTable="employees" title="Empleados" subtitle="Detalle de trabajadores desde Pago Vacaciones." />} />
+        <Route path="/pagovacaciones/auditoria" element={<PagovacacionesDashboard initialTable="audit_log" title="Auditoria" subtitle="Eventos registrados en Pago Vacaciones." />} />
+        <Route path="/pagovacaciones/pagos" element={<PagovacacionesDashboard initialTable="vacation_payments" title="Pagos de vacaciones" subtitle="Detalle de pagos registrados en Pago Vacaciones." />} />
         <Route path="/taller" element={<TallerDashboard activeTab="dashboard" />} />
         <Route path="/taller/import" element={<TallerDashboard activeTab="import" />} />
         <Route path="/taller/comparativa" element={<TallerDashboard activeTab="comparativa" />} />

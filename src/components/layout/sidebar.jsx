@@ -13,6 +13,7 @@ const Sidebar = ({ isSidebarCollapsed, setIsSidebarCollapsed, openMenu, setOpenM
     const [isCustodiaOpen, setIsCustodiaOpen] = useState(false)
     const [isFinanzasOpen, setIsFinanzasOpen] = useState(false)
     const [isTallerOpen, setIsTallerOpen] = useState(false)
+    const [isPagoVacacionesOpen, setIsPagoVacacionesOpen] = useState(false)
 
     // Si la ruta actual es de operaciones o combustible, mantener abierto por defecto
     useEffect(() => {
@@ -34,6 +35,9 @@ const Sidebar = ({ isSidebarCollapsed, setIsSidebarCollapsed, openMenu, setOpenM
         if (location.pathname.startsWith('/taller')) {
             setIsTallerOpen(true)
         }
+        if (location.pathname.startsWith('/pagovacaciones')) {
+            setIsPagoVacacionesOpen(true)
+        }
 
     }, [location.pathname])
 
@@ -42,6 +46,13 @@ const Sidebar = ({ isSidebarCollapsed, setIsSidebarCollapsed, openMenu, setOpenM
         { to: '/dashboard', label: 'Resumen', icon: 'widgets' },
         { to: '/usuarios', label: 'Gestión de Usuarios', icon: 'group', role: 'Administrador' },
         { to: '/peajes', label: 'Gastos en Peajes', icon: 'toll', role: ['Administrador', 'Analista de Flota'] },
+    ]
+
+    const pagoVacacionesItems = [
+        { to: '/pagovacaciones/monitor', label: 'Monitor gráfico', icon: 'monitoring', role: ['Administrador', 'Analista de Flota'] },
+        { to: '/pagovacaciones/empleados', label: 'Empleados', icon: 'badge', role: ['Administrador', 'Analista de Flota'] },
+        { to: '/pagovacaciones/pagos', label: 'Pagos de vacaciones', icon: 'payments', role: ['Administrador', 'Analista de Flota'] },
+        { to: '/pagovacaciones/auditoria', label: 'Auditoría', icon: 'fact_check', role: ['Administrador', 'Analista de Flota'] },
     ]
 
     const tallerItems = [
@@ -111,6 +122,7 @@ const Sidebar = ({ isSidebarCollapsed, setIsSidebarCollapsed, openMenu, setOpenM
     const filteredFeedback = filterItems(feedbackItems);
     const filteredCustodia = filterItems(custodiaItems);
     const filteredFinanzas = filterItems(finanzasItems);
+    const filteredPagoVacaciones = filterItems(pagoVacacionesItems);
 
 
     const isOpsActive = location.pathname.startsWith('/combustible') || location.pathname.startsWith('/operaciones');
@@ -119,6 +131,7 @@ const Sidebar = ({ isSidebarCollapsed, setIsSidebarCollapsed, openMenu, setOpenM
     const isCustodiaActive = location.pathname.startsWith('/custodia');
     const isFinanzasActive = location.pathname.startsWith('/finanzas');
     const isTallerActive = location.pathname.startsWith('/taller');
+    const isPagoVacacionesActive = location.pathname.startsWith('/pagovacaciones');
 
 
     return (
@@ -182,6 +195,64 @@ const Sidebar = ({ isSidebarCollapsed, setIsSidebarCollapsed, openMenu, setOpenM
                             {!isSidebarCollapsed && <span className="text-[13px] whitespace-nowrap">{item.label}</span>}
                         </NavLink>
                     ))}
+
+                    {/* SECCION PAGO VACACIONES DESPLEGABLE */}
+                    {filteredPagoVacaciones.length > 0 && (
+                        <div className="pt-2">
+                            <button
+                                onClick={() => setIsPagoVacacionesOpen(!isPagoVacacionesOpen)}
+                                className={`w-full flex items-center ${isSidebarCollapsed ? 'justify-center' : 'justify-between px-4'} py-3 rounded-xl transition-all duration-200 ${isPagoVacacionesActive && !isPagoVacacionesOpen
+                                    ? 'bg-[var(--bg-primary)] text-[#005ea4] font-bold'
+                                    : 'text-[var(--text-secondary)] hover:bg-[var(--bg-primary)] hover:text-[var(--text-primary)] font-semibold'
+                                    }`}
+                            >
+                                <div className="flex items-center gap-3">
+                                    <span className="material-symbols-outlined text-[20px] flex-shrink-0">beach_access</span>
+                                    {!isSidebarCollapsed && <span className="text-[13px] whitespace-nowrap">Pago Vacaciones</span>}
+                                </div>
+                                {!isSidebarCollapsed && (
+                                    <span className={`material-symbols-outlined text-[18px] transition-transform duration-300 ${isPagoVacacionesOpen ? 'rotate-180' : ''}`}>
+                                        expand_more
+                                    </span>
+                                )}
+                            </button>
+
+                            {isPagoVacacionesOpen && !isSidebarCollapsed && (
+                                <div className="mt-1 space-y-0.5 ml-3">
+                                    {filteredPagoVacaciones.map((subItem) => (
+                                        <NavLink
+                                            key={subItem.to}
+                                            to={subItem.to}
+                                            className={({ isActive }) =>
+                                                `w-full flex items-center gap-3 px-5 py-2.5 rounded-xl transition-all duration-200 ${isActive
+                                                    ? 'bg-[#005ea4] text-white font-bold shadow-lg shadow-blue-500/20'
+                                                    : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-primary)] font-medium'
+                                                }`
+                                            }
+                                        >
+                                            <span className="material-symbols-outlined text-[18px] flex-shrink-0">{subItem.icon}</span>
+                                            <span className="text-[12px] whitespace-nowrap">{subItem.label}</span>
+                                        </NavLink>
+                                    ))}
+                                </div>
+                            )}
+
+                            {isSidebarCollapsed && isPagoVacacionesOpen && (
+                                <div className="hidden group-hover:block absolute left-full top-0 ml-2 bg-[var(--card-bg)]/90 backdrop-blur-xl shadow-2xl rounded-2xl border border-white/5 p-2 z-[100] min-w-[220px]">
+                                    {filteredPagoVacaciones.map((subItem) => (
+                                        <NavLink
+                                            key={subItem.to}
+                                            to={subItem.to}
+                                            className="flex items-center gap-2 px-3 py-2 text-[11px] text-slate-500 hover:bg-slate-50 rounded-lg"
+                                        >
+                                            <span className="material-symbols-outlined text-[14px]">{subItem.icon}</span>
+                                            {subItem.label}
+                                        </NavLink>
+                                    ))}
+                                </div>
+                            )}
+                        </div>
+                    )}
 
                     {/* SECCIÓN TALLER DESPLEGABLE */}
                     {filteredTaller.length > 0 && (
