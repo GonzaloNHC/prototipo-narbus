@@ -83,7 +83,7 @@ const DashboardOperacionesRural = () => {
       }
     }
   }, [fechaInicio, fechaFin]);
-  const [empresa, setEmpresa] = useState('Igi Llaima Rural');
+  const [empresa, setEmpresa] = useState('ALL');
 
   // Datos del Backend
   const [dbData, setDbData] = useState(null);
@@ -169,23 +169,26 @@ const DashboardOperacionesRural = () => {
 
     // Re-calcular KPIs
     const totalVentas = filteredMatriz.reduce((sum, item) => sum + item.ventas, 0);
-    const totalVentasGlobal = dbData.kpis.total_ventas || 1;
-    const ratio = totalVentas / totalVentasGlobal;
-    const totalBoletos = Math.round(dbData.kpis.total_boletos * ratio);
+    const totalBoletos = filteredMatriz.reduce((sum, item) => sum + (item.boletos || 0), 0);
 
     const totalVentasAllCompanies = dbData.kpis.total_ventas;
     const share = totalVentasAllCompanies > 0 ? ((totalVentas / totalVentasAllCompanies) * 100).toFixed(1) + "%" : "0%";
 
     // 2. Gráfico Origen Filtrado
     const origenMap = {};
-    dbData.origen.forEach(o => {
-      origenMap[o.origen] = { origen: o.origen, ventas: o.ventas * ratio, boletos: Math.round(o.boletos * ratio) };
+    filteredMatriz.forEach(item => {
+      const origen = item.origen || 'SIN ORIGEN';
+      if (!origenMap[origen]) origenMap[origen] = { origen, ventas: 0, boletos: 0 };
+      origenMap[origen].ventas += item.ventas || 0;
+      origenMap[origen].boletos += item.boletos || 0;
     });
     const filteredOrigen = Object.values(origenMap)
-      .filter(o => o.ventas > 0 && (selectedOrigen === 'ALL' || o.origen === selectedOrigen))
+      .filter(o => o.ventas > 0)
       .sort((a, b) => b.ventas - a.ventas);
 
     // 3. Gráfico Evolución Filtrado
+    const totalVentasGlobal = dbData.kpis.total_ventas || 1;
+    const ratio = totalVentas / totalVentasGlobal;
     const filteredMensual = dbData.evolucion_mensual.map(m => ({
       mes: m.mes,
       ventas: m.ventas * ratio,
@@ -310,10 +313,10 @@ const DashboardOperacionesRural = () => {
               onChange={(e) => setEmpresa(e.target.value)}
               className="bg-transparent border-none text-[11px] font-black uppercase text-[var(--text-primary)] outline-none cursor-pointer"
             >
+              <option value="ALL">Todas las Empresas</option>
               <option value="Igi Llaima Rural">Igi Llaima Rural</option>
               <option value="Nar Bus">Nar Bus</option>
               <option value="Igi Llaima">Igi Llaima Express</option>
-              <option value="ALL">Todas las Empresas</option>
             </select>
           </div>
 
