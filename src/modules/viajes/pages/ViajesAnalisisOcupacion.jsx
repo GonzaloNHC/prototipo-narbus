@@ -55,6 +55,13 @@ const parseMetricNumber = (value) => {
   return Number.isFinite(parsed) ? parsed : 0;
 };
 
+const getPassengerCount = (viaje) => parseMetricNumber(viaje.boletos);
+
+const parseOccupancyValue = (value) => {
+  const parsed = Number.parseFloat(String(value ?? '').replace(',', '.').replace('%', ''));
+  return Number.isFinite(parsed) ? parsed : null;
+};
+
 const ViajesAnalisisOcupacion = () => {
   const { isDarkMode } = useTheme();
   const {
@@ -93,9 +100,9 @@ const ViajesAnalisisOcupacion = () => {
   const ocupacionPromedioPowerBI = useMemo(() => {
     const valores = viajes
       .map((viaje) => {
-        const boletos = parseMetricNumber(viaje.boletos);
+        const boletos = getPassengerCount(viaje);
         const asientos = parseMetricNumber(viaje.cant_asientos);
-        return asientos > 0 ? (boletos / asientos) * 100 : null;
+        return boletos > 0 && asientos > 0 ? (boletos / asientos) * 100 : null;
       })
       .filter((value) => value !== null);
 
@@ -211,8 +218,8 @@ const ViajesAnalisisOcupacion = () => {
       const name = v.nombre || v.trayecto;
       if (!map[name]) map[name] = { name, total_pax: 0, total_seats: 0 };
 
-      const pax = parseInt(v.boletos || '0');
-      const seats = parseInt(v.cant_asientos || '0');
+      const pax = getPassengerCount(v);
+      const seats = parseMetricNumber(v.cant_asientos);
 
       map[name].total_pax += pax;
       map[name].total_seats += seats;
@@ -231,8 +238,8 @@ const ViajesAnalisisOcupacion = () => {
       const hour = v.hora_salida ? v.hora_salida.slice(0, 5) : '00:00';
       if (!map[hour]) map[hour] = { hour, total_pax: 0, total_seats: 0 };
 
-      const pax = parseInt(v.boletos || '0');
-      const seats = parseInt(v.cant_asientos || '0');
+      const pax = getPassengerCount(v);
+      const seats = parseMetricNumber(v.cant_asientos);
 
       map[hour].total_pax += pax;
       map[hour].total_seats += seats;
@@ -303,7 +310,7 @@ const ViajesAnalisisOcupacion = () => {
       </div>
 
       {/* FILTERS PANEL */}
-      <div className="flex flex-col gap-4 mb-6">
+      <div className="relative z-50 flex flex-col gap-4 mb-6 overflow-visible" style={{ overflow: 'visible' }}>
         {/* BLOCK 1: DYNAMIC FILTERS */}
         <div className="premium-card p-5 border-emerald-500/10 bg-emerald-500/[0.02]">
           <div className="flex items-center gap-2 mb-4">
@@ -410,7 +417,7 @@ const ViajesAnalisisOcupacion = () => {
         </div>
 
         {/* BLOCK 2: SELECTABLE FILTERS */}
-        <div className="premium-card p-5 border-blue-500/10 bg-blue-500/[0.02] z-20">
+        <div className="premium-card relative z-50 overflow-visible p-5 border-blue-500/10 bg-blue-500/[0.02]" style={{ overflow: 'visible' }}>
           <div className="flex items-center gap-2 mb-4">
             <Filter size={16} className="text-blue-500" />
             <h2 className="text-[var(--text-primary)] text-xs font-black uppercase tracking-wider">Filtros de Refinamiento</h2>
@@ -418,7 +425,7 @@ const ViajesAnalisisOcupacion = () => {
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 max-w-xl">
             {/* TRAYECTO (ORIGEN - DESTINO) */}
             <div
-              style={{ position: 'relative', cursor: 'pointer' }}
+              style={{ position: 'relative', zIndex: isTrayectoOpen ? 80 : 2, cursor: 'pointer' }}
               onClick={() => setIsTrayectoOpen(!isTrayectoOpen)}
             >
               <label style={{ color: 'var(--text-secondary)', fontSize: '0.65rem', fontWeight: 800, textTransform: 'uppercase', marginBottom: '0.35rem', display: 'block', cursor: 'pointer' }}>Trayecto</label>
@@ -440,7 +447,7 @@ const ViajesAnalisisOcupacion = () => {
                     animate={{ opacity: 1, y: 0 }}
                     exit={{ opacity: 0, y: -10 }}
                     onClick={(e) => e.stopPropagation()}
-                    style={{ position: 'absolute', top: '100%', left: 0, right: 0, zIndex: 1000, background: isDarkMode ? '#1e293b' : '#ffffff', border: `1px solid ${isDarkMode ? 'rgba(255,255,255,0.1)' : '#cbd5e1'}`, borderRadius: '0.75rem', marginTop: '0.5rem', padding: '0.75rem', boxShadow: '0 10px 25px rgba(0,0,0,0.2)' }}
+                    style={{ position: 'absolute', top: 'calc(100% + 0.5rem)', left: 0, right: 0, zIndex: 9999, background: isDarkMode ? '#1e293b' : '#ffffff', border: `1px solid ${isDarkMode ? 'rgba(255,255,255,0.1)' : '#cbd5e1'}`, borderRadius: '0.75rem', padding: '0.75rem', boxShadow: '0 18px 45px rgba(0,0,0,0.28)' }}
                   >
                     <div style={{ display: 'flex', gap: '0.5rem', marginBottom: '0.75rem' }}>
                       <button onClick={() => handleSelectAllManual('trayecto', true)} style={{ flex: 1, padding: '0.35rem', fontSize: '0.7rem', background: 'rgba(59,130,246,0.1)', color: '#3b82f6', border: 'none', borderRadius: '0.4rem', cursor: 'pointer' }}>Todos</button>
@@ -461,7 +468,7 @@ const ViajesAnalisisOcupacion = () => {
 
             {/* RUTA (NOMBRE DEL SERVICIO) */}
             <div
-              style={{ position: 'relative', cursor: 'pointer' }}
+              style={{ position: 'relative', zIndex: isRutaOpen ? 80 : 2, cursor: 'pointer' }}
               onClick={() => setIsRutaOpen(!isRutaOpen)}
             >
               <label style={{ color: 'var(--text-secondary)', fontSize: '0.65rem', fontWeight: 800, textTransform: 'uppercase', marginBottom: '0.35rem', display: 'block', cursor: 'pointer' }}>Ruta</label>
@@ -483,7 +490,7 @@ const ViajesAnalisisOcupacion = () => {
                     animate={{ opacity: 1, y: 0 }}
                     exit={{ opacity: 0, y: -10 }}
                     onClick={(e) => e.stopPropagation()}
-                    style={{ position: 'absolute', top: '100%', left: 0, right: 0, zIndex: 1000, background: isDarkMode ? '#1e293b' : '#ffffff', border: `1px solid ${isDarkMode ? 'rgba(255,255,255,0.1)' : '#cbd5e1'}`, borderRadius: '0.75rem', marginTop: '0.5rem', padding: '0.75rem', boxShadow: '0 10px 25px rgba(0,0,0,0.2)' }}
+                    style={{ position: 'absolute', top: 'calc(100% + 0.5rem)', left: 0, right: 0, zIndex: 9999, background: isDarkMode ? '#1e293b' : '#ffffff', border: `1px solid ${isDarkMode ? 'rgba(255,255,255,0.1)' : '#cbd5e1'}`, borderRadius: '0.75rem', padding: '0.75rem', boxShadow: '0 18px 45px rgba(0,0,0,0.28)' }}
                   >
                     <div style={{ display: 'flex', gap: '0.5rem', marginBottom: '0.75rem' }}>
                       <button onClick={() => handleSelectAllManual('ruta', true)} style={{ flex: 1, padding: '0.35rem', fontSize: '0.7rem', background: 'rgba(59,130,246,0.1)', color: '#3b82f6', border: 'none', borderRadius: '0.4rem', cursor: 'pointer' }}>Todos</button>
@@ -792,15 +799,17 @@ const ViajesAnalisisOcupacion = () => {
                   <th className="px-5 py-3.5 font-bold text-[var(--text-secondary)]">Fecha/Hora</th>
                   <th className="px-5 py-3.5 font-bold text-[var(--text-secondary)]">Trayecto</th>
                   <th className="px-5 py-3.5 font-bold text-[var(--text-secondary)] text-center">Bus</th>
-                  <th className="px-5 py-3.5 font-bold text-[var(--text-secondary)] text-center">Boletos</th>
+                  <th className="px-5 py-3.5 font-bold text-[var(--text-secondary)] text-center">Pasajes</th>
                   <th className="px-5 py-3.5 font-bold text-[var(--text-secondary)] text-center">Ocupación</th>
                   <th className="px-5 py-3.5 font-bold text-[var(--text-secondary)] text-right">Estado</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--border-color)]">
                 {viajes.slice((tablePage - 1) * itemsPerPage, tablePage * itemsPerPage).map((v, idx) => {
-                  const occVal = parseInt(String(v.ocupacion || '0').replace('%', ''));
-                  const statusColor = occVal > 80 ? '#10b981' : occVal > 50 ? '#f59e0b' : '#f43f5e';
+                  const occVal = parseOccupancyValue(v.ocupacion);
+                  const hasOccupancy = occVal !== null;
+                  const statusColor = !hasOccupancy ? '#64748b' : occVal > 80 ? '#10b981' : occVal > 50 ? '#f59e0b' : '#f43f5e';
+                  const occupancyWidth = hasOccupancy ? Math.max(0, Math.min(100, occVal)) : 0;
                   return (
                     <tr key={idx} className="hover-row transition-colors">
                       <td className="px-5 py-3.5 font-bold text-[var(--text-primary)]">
@@ -808,11 +817,11 @@ const ViajesAnalisisOcupacion = () => {
                       </td>
                       <td className="px-5 py-3.5 font-bold text-[var(--text-primary)]">{v.trayecto}</td>
                       <td className="px-5 py-3.5 text-center font-semibold text-[var(--text-secondary)]">{v.n_bus}</td>
-                      <td className="px-5 py-3.5 text-center font-extrabold text-blue-500">{v.boletos}</td>
+                      <td className="px-5 py-3.5 text-center font-extrabold text-blue-500">{getPassengerCount(v)}</td>
                       <td className="px-5 py-3.5">
                         <div className="flex items-center justify-center gap-2">
                           <div className="w-12 h-1.5 bg-gray-500/10 rounded-full overflow-hidden">
-                            <div className="h-full rounded-full" style={{ width: `${occVal}%`, backgroundColor: statusColor }} />
+                            <div className="h-full rounded-full" style={{ width: `${occupancyWidth}%`, backgroundColor: statusColor }} />
                           </div>
                           <span className="text-xs font-extrabold" style={{ color: statusColor }}>{v.ocupacion}</span>
                         </div>
