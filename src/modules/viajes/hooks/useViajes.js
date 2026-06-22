@@ -54,7 +54,7 @@ export const useViajes = () => {
     hora_salida: [],
     ruta: [],
     page: 1,
-    limit: 100000,
+    limit: 1000, // Keeps filtered occupancy views from truncating totals at 100 rows.
     threshold: 30
   });
 
@@ -153,7 +153,7 @@ export const useViajes = () => {
 
       const catalogsPromise = Promise.all([
         service.getViajesDynamicCatalogs(cleanCatalogParams),
-        service.getViajesDynamicCatalogs({})
+        service.getViajesDynamicCatalogs({ clasificacion: filters.clasificacion })
       ]).then(([catalogRes, baseCatalogs]) => {
         if (isMounted.current) {
           const newCatalogs = {

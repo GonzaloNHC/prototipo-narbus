@@ -30,9 +30,9 @@ const getDefaultDates = () => {
 
 const getComparisonRanges = (endDate) => {
   const anchorDate = parseDateInput(endDate);
-  const currentStart = new Date(anchorDate);
   const currentEnd = new Date(anchorDate);
-  currentEnd.setDate(currentEnd.getDate() + 6);
+  const currentStart = new Date(anchorDate);
+  currentStart.setDate(currentStart.getDate() - 6);
 
   const previousEnd = new Date(currentStart);
   previousEnd.setDate(previousEnd.getDate() - 1);
@@ -112,11 +112,6 @@ const buildComparisonRows = (currentRows, previousRows) => {
 
 const diffColor = (value) => (Number(value) >= 0 ? '#059669' : '#f43f5e');
 
-const pctChange = (current, previous) => {
-  if (!previous) return current ? 100 : 0;
-  return ((current - previous) / previous) * 100;
-};
-
 const SummaryCard = ({ icon: Icon, label, value, unit, color }) => (
   <div style={{ ...CARD, display: 'flex', alignItems: 'center', gap: '0.9rem' }}>
     <div style={{
@@ -141,85 +136,12 @@ const SummaryCard = ({ icon: Icon, label, value, unit, color }) => (
   </div>
 );
 
-const ComparisonOverview = ({ ranges, rows }) => {
-  const divisor = rows.length || 1;
-  const current = rows.reduce((acc, row) => ({
-    litros: acc.litros + row.current.litros,
-    km: acc.km + row.current.km,
-    rendimiento: acc.rendimiento + row.current.rendimiento,
-    cargas: acc.cargas + row.current.cargas,
-  }), { litros: 0, km: 0, rendimiento: 0, cargas: 0 });
-  const previous = rows.reduce((acc, row) => ({
-    litros: acc.litros + row.previous.litros,
-    km: acc.km + row.previous.km,
-    rendimiento: acc.rendimiento + row.previous.rendimiento,
-    cargas: acc.cargas + row.previous.cargas,
-  }), { litros: 0, km: 0, rendimiento: 0, cargas: 0 });
-  const metrics = [
-    { label: 'Promedio litros', current: current.litros / divisor, previous: previous.litros / divisor, unit: 'L', digits: 1 },
-    { label: 'Promedio kilometros', current: current.km / divisor, previous: previous.km / divisor, unit: 'Km', digits: 1 },
-    { label: 'Promedio rendimiento', current: current.rendimiento / divisor, previous: previous.rendimiento / divisor, unit: 'Km/L', digits: 2 },
-    { label: 'Promedio cargas', current: current.cargas / divisor, previous: previous.cargas / divisor, unit: '', digits: 1 },
-  ];
-
-  return (
-    <section style={{
-      border: '1px solid rgba(37, 99, 235, 0.28)',
-      background: 'linear-gradient(180deg, rgba(37, 99, 235, 0.08), rgba(16, 185, 129, 0.04))',
-      borderRadius: '1rem',
-      padding: '1.1rem',
-      marginBottom: '1.25rem',
-    }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', gap: '1rem', alignItems: 'flex-start', flexWrap: 'wrap', marginBottom: '1rem' }}>
-        <div>
-          <p style={{ margin: 0, color: '#2563eb', fontSize: '0.76rem', fontWeight: 900, textTransform: 'uppercase' }}>Promedio general</p>
-          <h3 style={{ margin: '0.2rem 0 0', color: 'var(--text-primary)', fontSize: '1.2rem', fontWeight: 950 }}>Promedio por bus actual vs anterior</h3>
-        </div>
-        <div style={{ textAlign: 'right', color: 'var(--text-secondary)', fontSize: '0.86rem', fontWeight: 800 }}>
-          <div>Actual: {ranges.currentStart} al {ranges.currentEnd}</div>
-          <div>Anterior: {ranges.previousStart} al {ranges.previousEnd}</div>
-        </div>
-      </div>
-
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: '0.8rem' }}>
-        {metrics.map(metric => {
-          const diff = metric.current - metric.previous;
-          const pct = pctChange(metric.current, metric.previous);
-          const color = diffColor(diff);
-          const sign = diff >= 0 ? '+' : '';
-          return (
-            <div key={metric.label} style={{
-              borderLeft: `4px solid ${color}`,
-              background: 'var(--card-bg)',
-              borderRadius: '0.75rem',
-              padding: '0.85rem',
-              boxShadow: '0 10px 24px rgba(15, 23, 42, 0.08)',
-            }}>
-              <p style={{ margin: 0, color: 'var(--text-secondary)', fontSize: '0.76rem', fontWeight: 900, textTransform: 'uppercase' }}>{metric.label}</p>
-              <p style={{ margin: '0.2rem 0 0', color, fontSize: '1.45rem', fontWeight: 950 }}>
-                {sign}{fmt(diff, metric.digits)} <span style={{ fontSize: '0.82rem', color: 'var(--text-secondary)' }}>{metric.unit}</span>
-              </p>
-              <div style={{ display: 'flex', justifyContent: 'space-between', gap: '0.6rem', marginTop: '0.5rem', fontSize: '0.84rem', fontWeight: 850 }}>
-                <span style={{ color: 'var(--text-secondary)' }}>Actual {fmt(metric.current, metric.digits)}</span>
-                <span style={{ color: 'var(--text-secondary)' }}>Anterior {fmt(metric.previous, metric.digits)} ({sign}{fmt(pct, 1)}%)</span>
-              </div>
-            </div>
-          );
-        })}
-      </div>
-    </section>
-  );
-};
-
 const ComparisonTable = ({
   rows,
   totalRows,
   selectedBus,
   onSelectBus,
   onVerClick,
-  currentRows,
-  previousRows,
-  ranges,
   busSearchTerm,
   setBusSearchTerm,
   currentPage,
@@ -231,7 +153,7 @@ const ComparisonTable = ({
       <div style={{ display: 'flex', justifyContent: 'space-between', gap: '1rem', alignItems: 'center', marginBottom: '1rem', flexWrap: 'wrap' }}>
         <div>
           <h3 style={{ margin: 0, color: 'var(--text-primary)', fontSize: '1rem', fontWeight: 900 }}>Comparacion por bus</h3>
-          <p style={{ margin: '0.2rem 0 0', color: 'var(--text-secondary)', fontSize: '0.85rem', fontWeight: 700 }}>Cada bus muestra su actual vs anterior con diferencias visibles.</p>
+          <p style={{ margin: '0.2rem 0 0', color: 'var(--text-secondary)', fontSize: '0.75rem', fontWeight: 700 }}>Actual y anterior quedan en la misma fila.</p>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: '1rem', flexWrap: 'wrap' }}>
           <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
@@ -258,110 +180,73 @@ const ComparisonTable = ({
               className="focus:border-blue-500"
             />
           </div>
-          <span style={{ color: '#2563eb', fontSize: '0.9rem', fontWeight: 900 }}>{totalRows} buses</span>
+          <span style={{ color: '#2563eb', fontSize: '0.8rem', fontWeight: 900 }}>{totalRows} buses</span>
         </div>
       </div>
 
-      <div style={{ display: 'grid', gap: '0.9rem' }}>
-        {rows.map(row => {
-          const metrics = [
-            { label: 'Litros', current: row.current.litros, previous: row.previous.litros, diff: row.diffLitros, unit: 'L', digits: 1 },
-            { label: 'Kilometros', current: row.current.km, previous: row.previous.km, diff: row.diffKm, unit: 'Km', digits: 1 },
-            { label: 'Rendimiento', current: row.current.rendimiento, previous: row.previous.rendimiento, diff: row.diffRendimiento, unit: 'Km/L', digits: 2 },
-            { label: 'Cargas', current: row.current.cargas, previous: row.previous.cargas, diff: row.current.cargas - row.previous.cargas, unit: '', digits: 0 },
-          ];
-
-          return (
-            <section
-              key={row.bus}
-              onClick={() => onSelectBus(selectedBus === row.bus ? '' : row.bus)}
-              style={{
-                border: selectedBus === row.bus ? '1px solid rgba(37, 99, 235, 0.55)' : '1px solid var(--border-color)',
-                background: selectedBus === row.bus
-                  ? 'linear-gradient(180deg, rgba(37, 99, 235, 0.10), rgba(15, 23, 42, 0.02))'
-                  : 'var(--bg-primary)',
-                borderRadius: '1rem',
-                padding: '1rem',
-                cursor: 'pointer',
-              }}
-            >
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.8rem', flexWrap: 'wrap', marginBottom: '0.8rem' }}>
-                <div>
-                  <p style={{ margin: 0, color: '#2563eb', fontSize: '0.76rem', fontWeight: 950, textTransform: 'uppercase' }}>Comparativa de unidad</p>
-                  <h4 style={{ margin: '0.15rem 0 0', color: 'var(--text-primary)', fontSize: '1.15rem', fontWeight: 950 }}>Bus {row.bus}</h4>
-                </div>
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onVerClick(row.bus);
-                  }}
-                  style={{
-                    border: '1px solid rgba(37, 99, 235, 0.35)',
-                    background: 'rgba(37, 99, 235, 0.10)',
-                    color: '#2563eb',
-                    borderRadius: '0.6rem',
-                    padding: '0.45rem 0.85rem',
-                    fontWeight: 950,
-                    cursor: 'pointer',
-                    whiteSpace: 'nowrap',
-                  }}
-                >
-                  Ver detalle
-                </button>
-              </div>
-
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '0.75rem' }}>
-                {metrics.map(metric => {
-                  const color = diffColor(metric.diff);
-                  const sign = metric.diff >= 0 ? '+' : '';
-                  const pct = pctChange(metric.current, metric.previous);
-                  return (
-                    <div key={metric.label} style={{
-                      borderLeft: `4px solid ${color}`,
-                      background: 'var(--card-bg)',
-                      borderRadius: '0.75rem',
-                      padding: '0.8rem',
-                    }}>
-                      <p style={{ margin: 0, color: 'var(--text-secondary)', fontSize: '0.76rem', fontWeight: 950, textTransform: 'uppercase' }}>Diferencia {metric.label}</p>
-                      <p style={{ margin: '0.18rem 0 0', color, fontSize: '1.75rem', fontWeight: 950, lineHeight: 1.05 }}>
-                        {sign}{fmt(metric.diff, metric.digits)} <span style={{ fontSize: '0.84rem', color: 'var(--text-secondary)' }}>{metric.unit}</span>
-                      </p>
-                      <p style={{ margin: '0.2rem 0 0', color, fontSize: '0.86rem', fontWeight: 950 }}>{sign}{fmt(pct, 1)}%</p>
-                      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.5rem', marginTop: '0.65rem', fontSize: '0.82rem', fontWeight: 900 }}>
-                        <div style={{ color: 'var(--text-secondary)' }}>
-                          <div style={{ fontSize: '0.68rem', textTransform: 'uppercase' }}>Actual</div>
-                          <div style={{ color: 'var(--text-primary)' }}>{fmt(metric.current, metric.digits)} {metric.unit}</div>
-                        </div>
-                        <div style={{ color: 'var(--text-secondary)', textAlign: 'right' }}>
-                          <div style={{ fontSize: '0.68rem', textTransform: 'uppercase' }}>Anterior</div>
-                          <div>{fmt(metric.previous, metric.digits)} {metric.unit}</div>
-                        </div>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-              {selectedBus === row.bus && (
-                <div style={{ marginTop: '1rem', paddingTop: '1rem', borderTop: '1px solid var(--border-color)' }}>
-                  <BusDetailPanel
-                    bus={row.bus}
-                    currentRows={currentRows
-                      .filter(item => (item.n_bus?.toString().trim() || 'SIN_BUS') === row.bus)
-                      .sort((a, b) => String(b.fecha_hora_carga).localeCompare(String(a.fecha_hora_carga)))}
-                    previousRows={previousRows
-                      .filter(item => (item.n_bus?.toString().trim() || 'SIN_BUS') === row.bus)
-                      .sort((a, b) => String(b.fecha_hora_carga).localeCompare(String(a.fecha_hora_carga)))}
-                    ranges={ranges}
-                  />
-                </div>
-              )}
-            </section>
-          );
-        })}
-        {rows.length === 0 && (
-          <div style={{ padding: '2rem', textAlign: 'center', color: 'var(--text-secondary)', border: '1px dashed var(--border-color)', borderRadius: '1rem' }}>Sin buses para comparar.</div>
-        )}
+      <div style={{ overflowX: 'auto' }}>
+        <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 1180 }}>
+          <thead>
+            <tr style={{ borderBottom: '1px solid var(--border-color)' }}>
+              {['Bus', 'Actual cargas', 'Actual litros', 'Actual km', 'Actual km/l', 'Anterior cargas', 'Anterior litros', 'Anterior km', 'Anterior km/l', 'Dif litros', 'Dif km', 'Dif km/l', 'Detalle'].map(header => (
+                <th key={header} style={{ textAlign: header === 'Bus' ? 'left' : 'right', padding: '0.65rem', color: 'var(--text-secondary)', fontSize: '0.68rem', fontWeight: 900, textTransform: 'uppercase', whiteSpace: 'nowrap' }}>
+                  {header}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map(row => (
+              <tr
+                key={row.bus}
+                className="hover-row"
+                onClick={() => onSelectBus(row.bus)}
+                style={{
+                  borderBottom: '1px solid var(--border-color)',
+                  background: selectedBus === row.bus ? 'rgba(37, 99, 235, 0.08)' : 'transparent',
+                  cursor: 'pointer',
+                }}
+              >
+                <td style={{ padding: '0.7rem', textAlign: 'left', color: 'var(--text-primary)', fontWeight: 900, whiteSpace: 'nowrap' }}>Bus {row.bus}</td>
+                <td style={{ padding: '0.7rem', textAlign: 'right', color: 'var(--text-primary)' }}>{row.current.cargas}</td>
+                <td style={{ padding: '0.7rem', textAlign: 'right', color: 'var(--text-primary)' }}>{fmt(row.current.litros)} L</td>
+                <td style={{ padding: '0.7rem', textAlign: 'right', color: 'var(--text-primary)' }}>{fmt(row.current.km)} Km</td>
+                <td style={{ padding: '0.7rem', textAlign: 'right', color: 'var(--text-primary)', fontWeight: 900 }}>{fmt(row.current.rendimiento, 2)}</td>
+                <td style={{ padding: '0.7rem', textAlign: 'right', color: 'var(--text-secondary)' }}>{row.previous.cargas}</td>
+                <td style={{ padding: '0.7rem', textAlign: 'right', color: 'var(--text-secondary)' }}>{fmt(row.previous.litros)} L</td>
+                <td style={{ padding: '0.7rem', textAlign: 'right', color: 'var(--text-secondary)' }}>{fmt(row.previous.km)} Km</td>
+                <td style={{ padding: '0.7rem', textAlign: 'right', color: 'var(--text-secondary)', fontWeight: 900 }}>{fmt(row.previous.rendimiento, 2)}</td>
+                <td style={{ padding: '0.7rem', textAlign: 'right', color: diffColor(row.diffLitros), fontWeight: 900 }}>{fmt(row.diffLitros)} L</td>
+                <td style={{ padding: '0.7rem', textAlign: 'right', color: diffColor(row.diffKm), fontWeight: 900 }}>{fmt(row.diffKm)} Km</td>
+                <td style={{ padding: '0.7rem', textAlign: 'right', color: diffColor(row.diffRendimiento), fontWeight: 900 }}>{fmt(row.diffRendimiento, 2)}</td>
+                <td style={{ padding: '0.7rem', textAlign: 'right' }}>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onVerClick(row.bus);
+                    }}
+                    style={{
+                      border: '1px solid var(--border-color)',
+                      background: '#fff',
+                      color: '#2563eb',
+                      borderRadius: '0.55rem',
+                      padding: '0.4rem 0.75rem',
+                      fontWeight: 900,
+                      cursor: 'pointer',
+                      whiteSpace: 'nowrap',
+                    }}
+                  >
+                    Ver
+                  </button>
+                </td>
+              </tr>
+            ))}
+            {rows.length === 0 && (
+              <tr><td colSpan="13" style={{ padding: '2rem', textAlign: 'center', color: 'var(--text-secondary)' }}>Sin buses para comparar.</td></tr>
+            )}
+          </tbody>
+        </table>
       </div>
 
       {totalPages > 1 && (
@@ -458,7 +343,7 @@ const MiniDetailTable = ({ title, range, rows, color }) => (
 );
 
 const BusDetailPanel = ({ bus, currentRows, previousRows, ranges }) => (
-  <div style={{ background: 'rgba(37, 99, 235, 0.04)', border: '1px solid rgba(37, 99, 235, 0.16)', borderRadius: '0.85rem', padding: '1rem' }}>
+  <div style={CARD}>
     <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginBottom: '1rem' }}>
       <Table2 size={18} color="#2563eb" />
       <div>
@@ -477,7 +362,8 @@ const CombustibleEvolucionAuditoria = () => {
   const defaults = getDefaultDates();
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
-  const [referenceDate, setReferenceDate] = useState(searchParams.get('date') || searchParams.get('end') || defaults.end);
+  const [startDate, setStartDate] = useState(searchParams.get('start') || defaults.start);
+  const [endDate, setEndDate] = useState(searchParams.get('end') || defaults.end);
   const [rows, setRows] = useState([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
@@ -485,7 +371,7 @@ const CombustibleEvolucionAuditoria = () => {
   const [busSearchTerm, setBusSearchTerm] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
 
-  const ranges = useMemo(() => getComparisonRanges(referenceDate), [referenceDate]);
+  const ranges = useMemo(() => getComparisonRanges(endDate), [endDate]);
 
   const fetchAudit = async () => {
     setLoading(true);
@@ -497,7 +383,7 @@ const CombustibleEvolucionAuditoria = () => {
         return !Number.isNaN(n) && n !== 1 && n < 1000;
       });
       setRows(cleanRows);
-      setSearchParams({ date: referenceDate });
+      setSearchParams({ start: startDate, end: endDate });
     } catch (err) {
       console.error(err);
       setError('No se pudo cargar la auditoria de evolucion.');
@@ -508,18 +394,18 @@ const CombustibleEvolucionAuditoria = () => {
 
   useEffect(() => {
     fetchAudit();
-  }, [referenceDate]);
+  }, []);
 
   useEffect(() => {
-    if (referenceDate) {
+    if (startDate && endDate) {
       try {
-        localStorage.setItem('global_fecha_inicio', ranges.currentStart);
-        localStorage.setItem('global_fecha_fin', ranges.currentEnd);
+        localStorage.setItem('global_fecha_inicio', startDate);
+        localStorage.setItem('global_fecha_fin', endDate);
       } catch (e) {
         console.error('Error saving dates to localStorage', e);
       }
     }
-  }, [referenceDate, ranges.currentStart, ranges.currentEnd]);
+  }, [startDate, endDate]);
 
   const currentRows = rows.filter(row => {
     const d = toDateOnly(row.fecha_hora_carga);
@@ -554,12 +440,7 @@ const CombustibleEvolucionAuditoria = () => {
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [busSearchTerm, referenceDate]);
-
-  useEffect(() => {
-    const totalPages = Math.max(1, Math.ceil(filteredComparisonRows.length / 15));
-    setCurrentPage(prev => Math.min(prev, totalPages));
-  }, [filteredComparisonRows.length]);
+  }, [comparisonRows]);
 
   useEffect(() => {
     if (filteredComparisonRows.length === 0) {
@@ -567,13 +448,21 @@ const CombustibleEvolucionAuditoria = () => {
       return;
     }
 
-    if (selectedBus && !filteredComparisonRows.some(row => row.bus === selectedBus)) {
-      setSelectedBus('');
+    if (!selectedBus || !filteredComparisonRows.some(row => row.bus === selectedBus)) {
+      setSelectedBus(filteredComparisonRows[0].bus);
     }
   }, [filteredComparisonRows, selectedBus]);
 
+  const selectedCurrentRows = currentRows
+    .filter(row => (row.n_bus?.toString().trim() || 'SIN_BUS') === selectedBus)
+    .sort((a, b) => String(b.fecha_hora_carga).localeCompare(String(a.fecha_hora_carga)));
+
+  const selectedPreviousRows = previousRows
+    .filter(row => (row.n_bus?.toString().trim() || 'SIN_BUS') === selectedBus)
+    .sort((a, b) => String(b.fecha_hora_carga).localeCompare(String(a.fecha_hora_carga)));
+
   const handleVerClick = (bus) => {
-    navigate(`/combustible/bus/${bus}?start=${ranges.currentStart}&end=${ranges.currentEnd}`);
+    navigate(`/combustible/bus/${bus}?start=${startDate}&end=${endDate}`);
   };
 
   return (
@@ -590,37 +479,27 @@ const CombustibleEvolucionAuditoria = () => {
         </div>
       </div>
 
-      <form onSubmit={(e) => { e.preventDefault(); fetchAudit(); }} style={{ ...CARD, display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '1rem', marginBottom: '1.25rem', alignItems: 'end' }}>
+      <form onSubmit={(e) => { e.preventDefault(); fetchAudit(); }} style={{ ...CARD, display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '1rem', marginBottom: '1.25rem' }}>
         <label 
-          style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem', color: 'var(--text-secondary)', fontSize: '0.82rem', fontWeight: 900, textTransform: 'uppercase', cursor: 'pointer' }}
+          style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem', color: 'var(--text-secondary)', fontSize: '0.7rem', fontWeight: 900, textTransform: 'uppercase', cursor: 'pointer' }}
           onClick={(e) => {
             const input = e.currentTarget.querySelector('input[type="date"]');
             if (input && e.target !== input) { try { input.showPicker(); } catch (err) {} }
           }}
         >
-          Fecha de referencia
-          <input type="date" value={referenceDate} onChange={(e) => setReferenceDate(e.target.value)} style={{ ...INPUT, cursor: 'pointer' }} />
+          Inicio referencia
+          <input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} style={{ ...INPUT, cursor: 'pointer' }} />
         </label>
-        <div style={{
-          border: '1px solid rgba(37, 99, 235, 0.25)',
-          background: 'rgba(37, 99, 235, 0.08)',
-          borderRadius: '0.9rem',
-          padding: '0.9rem 1rem',
-          color: 'var(--text-primary)',
-          fontWeight: 950,
-          minHeight: 72,
-          display: 'flex',
-          flexDirection: 'column',
-          justifyContent: 'center',
-        }}>
-          <span style={{ color: '#2563eb', fontSize: '0.86rem', textTransform: 'uppercase' }}>Comparacion desde la fecha seleccionada</span>
-          <span style={{ fontSize: '1.22rem', lineHeight: 1.35 }}>
-            Semana actual: {ranges.currentStart} al {ranges.currentEnd}
-          </span>
-          <span style={{ fontSize: '1.05rem', color: 'var(--text-secondary)', lineHeight: 1.35 }}>
-            Semana pasada: {ranges.previousStart} al {ranges.previousEnd}
-          </span>
-        </div>
+        <label 
+          style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem', color: 'var(--text-secondary)', fontSize: '0.7rem', fontWeight: 900, textTransform: 'uppercase', cursor: 'pointer' }}
+          onClick={(e) => {
+            const input = e.currentTarget.querySelector('input[type="date"]');
+            if (input && e.target !== input) { try { input.showPicker(); } catch (err) {} }
+          }}
+        >
+          Fin referencia
+          <input type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} style={{ ...INPUT, cursor: 'pointer' }} />
+        </label>
         <div style={{ display: 'flex', alignItems: 'end' }}>
           <button
             type="submit"
@@ -631,14 +510,13 @@ const CombustibleEvolucionAuditoria = () => {
             Revisar
           </button>
         </div>
+        <div style={{ alignSelf: 'end', color: 'var(--text-secondary)', fontSize: '0.78rem', fontWeight: 800 }}>
+          Actual: {ranges.currentStart} al {ranges.currentEnd}<br />
+          Anterior: {ranges.previousStart} al {ranges.previousEnd}
+        </div>
       </form>
 
       {error && <div style={{ ...CARD, color: '#f43f5e', fontWeight: 900, marginBottom: '1rem' }}>{error}</div>}
-
-      <ComparisonOverview
-        ranges={ranges}
-        rows={comparisonRows}
-      />
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '1rem', marginBottom: '1.25rem' }}>
         <SummaryCard icon={Fuel} label="Litros actuales" value={fmt(currentLitros)} unit="L" color="#2563eb" />
@@ -654,15 +532,14 @@ const CombustibleEvolucionAuditoria = () => {
           selectedBus={selectedBus}
           onSelectBus={setSelectedBus}
           onVerClick={handleVerClick}
-          currentRows={currentRows}
-          previousRows={previousRows}
-          ranges={ranges}
           busSearchTerm={busSearchTerm}
           setBusSearchTerm={setBusSearchTerm}
           currentPage={currentPage}
           setCurrentPage={setCurrentPage}
         />
       </div>
+
+      <BusDetailPanel bus={selectedBus} currentRows={selectedCurrentRows} previousRows={selectedPreviousRows} ranges={ranges} />
     </div>
   );
 };
