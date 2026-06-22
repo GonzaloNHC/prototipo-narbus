@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import axios from 'axios';
 import {
   TrendingUp, Calendar, Filter, Search, Loader2,
@@ -91,8 +91,18 @@ const DashboardOperacionesRural = () => {
   // Filtros en Memoria (Client-side)
   const [selectedRutas, setSelectedRutas] = useState([]);
   const [selectedAgencia, setSelectedAgencia] = useState('ALL');
+  const [selectedAgencias, setSelectedAgencias] = useState([]);
   const [selectedOrigen, setSelectedOrigen] = useState('ALL');
   const [routeSearch, setRouteSearch] = useState('');
+  const [isAgencyDropdownOpen, setIsAgencyDropdownOpen] = useState(false);
+  const agencyDropdownRef = useRef(null);
+
+  // Double scrollbar state and refs
+  const topScrollRef = useRef(null);
+  const tableScrollRef = useRef(null);
+  const [tableContentWidth, setTableContentWidth] = useState(0);
+  const [isOverflowing, setIsOverflowing] = useState(false);
+  const isSyncingScroll = useRef(false);
 
   // Log de Monitoreo de Montaje/Desmontaje
   useEffect(() => {
@@ -129,6 +139,17 @@ const DashboardOperacionesRural = () => {
           return data.catalogos.rutas;
         });
       }
+
+      // Auto-seleccionar todas las agencias por defecto
+      if (data?.catalogos?.agencias) {
+        setSelectedAgencias(prev => {
+          if (prev && prev.length > 0) {
+            const intersection = prev.filter(a => data.catalogos.agencias.includes(a));
+            return intersection.length > 0 ? intersection : data.catalogos.agencias;
+          }
+          return data.catalogos.agencias;
+        });
+      }
     } catch (err) {
       console.error(err);
       setError('Error al obtener las analíticas de operaciones rurales');
@@ -162,7 +183,7 @@ const DashboardOperacionesRural = () => {
     // 1. Filtrar Matriz Rutas vs Agencia
     const filteredMatriz = dbData.matriz_ruta_agencia.filter(item => {
       const passRuta = selectedRutas.includes(item.ruta);
-      const passAgencia = selectedAgencia === 'ALL' || item.agencia === selectedAgencia;
+      const passAgencia = (selectedAgencia === 'ALL' || item.agencia === selectedAgencia) && selectedAgencias.includes(item.agencia);
       const passOrigen = selectedOrigen === 'ALL' || item.origen === selectedOrigen;
       return passRuta && passAgencia && passOrigen;
     });
@@ -214,6 +235,79 @@ const DashboardOperacionesRural = () => {
     return new Intl.NumberFormat("es-CL", { style: "currency", currency: "CLP", maximumFractionDigits: 0 }).format(val);
   };
 
+  // Cerrar el dropdown de agencias cuando se hace clic fuera
+  useEffect(() => {
+    const handleClickOutside = (event) => {
+      if (agencyDropdownRef.current && !agencyDropdownRef.current.contains(event.target)) {
+        setIsAgencyDropdownOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+    };
+  }, []);
+
+  // Controladores de scroll para sincronizar la barra superior e inferior
+  const handleTopScroll = () => {
+    if (!isSyncingScroll.current && topScrollRef.current && tableScrollRef.current) {
+      isSyncingScroll.current = true;
+      tableScrollRef.current.scrollLeft = topScrollRef.current.scrollLeft;
+      isSyncingScroll.current = false;
+    }
+  };
+
+  const handleTableScroll = () => {
+    if (!isSyncingScroll.current && topScrollRef.current && tableScrollRef.current) {
+      isSyncingScroll.current = true;
+      topScrollRef.current.scrollLeft = tableScrollRef.current.scrollLeft;
+      isSyncingScroll.current = false;
+    }
+  };
+
+  // Medir dinámicamente el ancho de la tabla para el scroll superior
+  useEffect(() => {
+    if (!tableScrollRef.current) return;
+
+    const resizeObserver = new ResizeObserver((entries) => {
+      for (let entry of entries) {
+        const scrollWidth = entry.target.scrollWidth;
+        const clientWidth = entry.target.clientWidth;
+        setTableContentWidth(scrollWidth);
+        setIsOverflowing(scrollWidth > clientWidth);
+      }
+    });
+
+    resizeObserver.observe(tableScrollRef.current);
+
+    const scrollWidth = tableScrollRef.current.scrollWidth;
+    const clientWidth = tableScrollRef.current.clientWidth;
+    setTableContentWidth(scrollWidth);
+    setIsOverflowing(scrollWidth > clientWidth);
+
+    return () => {
+      resizeObserver.disconnect();
+    };
+  }, [filtered.matriz]);
+
+  const toggleAllAgencies = (val) => {
+    if (val) {
+      setSelectedAgencias(dbData?.catalogos?.agencias || []);
+    } else {
+      setSelectedAgencias([]);
+    }
+  };
+
+  const handleAgencyCheckbox = (agencia) => {
+    setSelectedAgencias(prev => {
+      if (prev.includes(agencia)) {
+        return prev.filter(a => a !== agencia);
+      } else {
+        return [...prev, agencia];
+      }
+    });
+  };
+
   // Lógica del filtro de rutas
   const toggleAllRoutes = (val) => {
     if (val) {
@@ -253,42 +347,59 @@ const DashboardOperacionesRural = () => {
     });
 
     return (
-      <div className="overflow-x-auto">
-        <table className="w-full text-left border-separate border-spacing-y-1.5 font-sans">
-          <thead>
-            <tr>
-              <th className="px-5 py-3 font-black text-[10px] uppercase text-[var(--text-secondary)] tracking-wider bg-[var(--card-bg)] border border-[var(--border-color)] rounded-l-2xl">Ruta / Agencia</th>
-              {agencias.map(a => (
-                <th key={a} className="px-4 py-3 font-black text-[10px] uppercase text-[var(--text-secondary)] tracking-wider text-right bg-[var(--card-bg)] border-t border-b border-r border-[var(--border-color)]">{a}</th>
-              ))}
-              <th className="px-5 py-3 font-black text-[10px] uppercase text-[var(--text-secondary)] tracking-wider text-right bg-[var(--card-bg)] border-t border-b border-r border-[var(--border-color)] rounded-r-2xl">TOTAL</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rutas.map(r => {
-              let totalRuta = 0;
-              return (
-                <tr key={r} className="hover-row transition-all">
-                  <td className="px-5 py-3.5 font-bold text-xs text-[var(--text-primary)] bg-[var(--bg-secondary)]/[0.1] rounded-l-2xl border-l border-t border-b border-[var(--border-color)]">
-                    {r}
-                  </td>
-                  {agencias.map(a => {
-                    const v = pivotMap[r]?.[a] || 0;
-                    totalRuta += v;
-                    return (
-                      <td key={a} className="px-4 py-3.5 text-right font-mono text-xs text-[var(--text-secondary)] bg-[var(--bg-secondary)]/[0.05] border-t border-b border-[var(--border-color)]">
-                        {v > 0 ? fmtCLP(v) : <span className="opacity-20">-</span>}
-                      </td>
-                    );
-                  })}
-                  <td className="px-5 py-3.5 text-right font-bold text-xs text-emerald-600 dark:text-emerald-400 bg-emerald-500/5 rounded-r-2xl border-r border-t border-b border-emerald-500/10">
-                    {fmtCLP(totalRuta)}
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
+      <div className="flex flex-col">
+        {/* Deslizador superior */}
+        <div
+          ref={topScrollRef}
+          onScroll={handleTopScroll}
+          className="overflow-x-scroll overflow-y-hidden w-full mb-3"
+          style={{ height: '8px' }}
+        >
+          <div style={{ width: `${tableContentWidth}px`, height: '1px' }} />
+        </div>
+
+        {/* Contenedor de la tabla con deslizador inferior */}
+        <div
+          ref={tableScrollRef}
+          onScroll={handleTableScroll}
+          className="overflow-x-scroll max-h-[600px] overflow-y-auto custom-scrollbar"
+        >
+          <table className="w-full text-left border-separate border-spacing-y-1.5 font-sans">
+            <thead>
+              <tr>
+                <th className="sticky top-0 z-10 px-5 py-3 font-black text-[10px] uppercase text-[var(--text-secondary)] tracking-wider bg-[var(--card-bg)] border border-[var(--border-color)] rounded-l-2xl">Ruta / Agencia</th>
+                {agencias.map(a => (
+                  <th key={a} className="sticky top-0 z-10 px-4 py-3 font-black text-[10px] uppercase text-[var(--text-secondary)] tracking-wider text-right bg-[var(--card-bg)] border-t border-b border-r border-[var(--border-color)]">{a}</th>
+                ))}
+                <th className="sticky top-0 z-10 px-5 py-3 font-black text-[10px] uppercase text-[var(--text-secondary)] tracking-wider text-right bg-[var(--card-bg)] border-t border-b border-r border-[var(--border-color)] rounded-r-2xl">TOTAL</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rutas.map(r => {
+                let totalRuta = 0;
+                return (
+                  <tr key={r} className="hover-row transition-all">
+                    <td className="px-5 py-3.5 font-bold text-xs text-[var(--text-primary)] bg-[var(--bg-secondary)]/[0.1] rounded-l-2xl border-l border-t border-b border-[var(--border-color)]">
+                      {r}
+                    </td>
+                    {agencias.map(a => {
+                      const v = pivotMap[r]?.[a] || 0;
+                      totalRuta += v;
+                      return (
+                        <td key={a} className="px-4 py-3.5 text-right font-mono text-xs text-[var(--text-secondary)] bg-[var(--bg-secondary)]/[0.05] border-t border-b border-[var(--border-color)]">
+                          {v > 0 ? fmtCLP(v) : <span className="opacity-20">-</span>}
+                        </td>
+                      );
+                    })}
+                    <td className="px-5 py-3.5 text-right font-bold text-xs text-emerald-600 dark:text-emerald-400 bg-emerald-500/5 rounded-r-2xl border-r border-t border-b border-emerald-500/10">
+                      {fmtCLP(totalRuta)}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
       </div>
     );
   };
@@ -489,9 +600,9 @@ const DashboardOperacionesRural = () => {
             </div>
 
             {/* SECCION DE GRAFICOS */}
-            <div className="lg:col-span-3 grid grid-cols-1 md:grid-cols-2 gap-6">
+            <div className="lg:col-span-3 flex flex-col gap-6">
               {/* Gráfico 1: Ventas por Origen */}
-              <div className="bg-[var(--card-bg)] border border-[var(--border-color)] p-5 rounded-3xl shadow-sm flex flex-col h-[320px] relative">
+              <div className="bg-[var(--card-bg)] border border-[var(--border-color)] p-5 rounded-3xl shadow-sm flex flex-col h-[380px] relative">
                 {loading && (
                   <div className="absolute inset-0 bg-slate-950/40 backdrop-blur-[1px] flex items-center justify-center z-10 rounded-3xl">
                     <Loader2 size={24} className="text-blue-500 animate-spin" />
@@ -526,7 +637,7 @@ const DashboardOperacionesRural = () => {
               </div>
 
               {/* Gráfico 2: Evolución Mensual */}
-              <div className="bg-[var(--card-bg)] border border-[var(--border-color)] p-5 rounded-3xl shadow-sm flex flex-col h-[320px] relative">
+              <div className="bg-[var(--card-bg)] border border-[var(--border-color)] p-5 rounded-3xl shadow-sm flex flex-col h-[380px] relative">
                 {loading && (
                   <div className="absolute inset-0 bg-slate-950/40 backdrop-blur-[1px] flex items-center justify-center z-10 rounded-3xl">
                     <Loader2 size={24} className="text-emerald-500 animate-spin" />
@@ -567,10 +678,65 @@ const DashboardOperacionesRural = () => {
                 <Loader2 size={32} className="text-blue-500 animate-spin" />
               </div>
             )}
-            <div className="p-8 border-b border-[var(--border-color)] flex justify-between items-center bg-black/5">
+            <div className="p-8 border-b border-[var(--border-color)] flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-black/5">
               <div className="flex items-center gap-3">
                 <div className="w-1.5 h-6 bg-blue-600 rounded-full"></div>
                 <h3 className="text-sm font-black text-[var(--text-primary)] uppercase tracking-[0.2em]">Matriz Cruzada: Rutas vs Agencias de Venta</h3>
+              </div>
+
+              {/* Selector de Agencias Multi-select */}
+              <div className="relative" ref={agencyDropdownRef}>
+                <button
+                  onClick={() => setIsAgencyDropdownOpen(!isAgencyDropdownOpen)}
+                  className="px-4 py-2 bg-[var(--bg-secondary)]/[0.3] border border-[var(--border-color)] rounded-xl text-xs font-bold text-[var(--text-primary)] hover:border-blue-500 transition flex items-center gap-2 cursor-pointer"
+                >
+                  <Filter size={14} className="text-blue-500" />
+                  <span>
+                    Agencias: {
+                      selectedAgencias.length === (dbData?.catalogos?.agencias || []).length
+                        ? 'Todas'
+                        : selectedAgencias.length === 0
+                          ? 'Ninguna'
+                          : `${selectedAgencias.length} sel.`
+                    }
+                  </span>
+                  <svg className={`w-4 h-4 transition-transform ${isAgencyDropdownOpen ? 'rotate-180' : ''}`} fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+                  </svg>
+                </button>
+
+                {isAgencyDropdownOpen && (
+                  <div className="absolute right-0 mt-2 w-64 bg-[var(--card-bg)] border border-[var(--border-color)] shadow-2xl rounded-2xl p-4 z-20 space-y-3">
+                    <div className="flex justify-between items-center text-[10px] font-black uppercase tracking-widest text-[var(--text-secondary)] border-b border-[var(--border-color)] pb-2">
+                      <span>Seleccionar</span>
+                      <div className="flex gap-2">
+                        <button onClick={() => toggleAllAgencies(true)} className="hover:text-blue-500 transition cursor-pointer">Todas</button>
+                        <span>|</span>
+                        <button onClick={() => toggleAllAgencies(false)} className="hover:text-red-500 transition cursor-pointer">Ninguna</button>
+                      </div>
+                    </div>
+
+                    <div className="max-h-[200px] overflow-y-auto space-y-1 pr-1 custom-scrollbar">
+                      {(dbData?.catalogos?.agencias || []).map(agencia => {
+                        const isChecked = selectedAgencias.includes(agencia);
+                        return (
+                          <label
+                            key={agencia}
+                            className="flex items-center gap-3 px-3 py-2 rounded-xl hover:bg-[var(--bg-secondary)]/[0.2] cursor-pointer select-none transition"
+                          >
+                            <input
+                              type="checkbox"
+                              checked={isChecked}
+                              onChange={() => handleAgencyCheckbox(agencia)}
+                              className="w-3.5 h-3.5 rounded border-[var(--border-color)] text-blue-600 focus:ring-0 cursor-pointer"
+                            />
+                            <span className="text-[11px] font-bold text-[var(--text-secondary)] truncate">{agencia}</span>
+                          </label>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
               </div>
             </div>
             <div className="p-6">
