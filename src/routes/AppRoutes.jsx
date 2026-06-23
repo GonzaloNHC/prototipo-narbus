@@ -45,6 +45,14 @@ import TallerDashboard from '../modules/taller/pages/TallerDashboard'
 import PagovacacionesDashboard from '../modules/pagovacaciones/pages/PagovacacionesDashboard'
 import PagovacacionesMonitor from '../modules/pagovacaciones/pages/PagovacacionesMonitor'
 
+import TransportesDashboard from '../modules/transportes/pages/TransportesDashboard'
+import TransportesInstituciones from '../modules/transportes/pages/TransportesInstituciones'
+import TransportesViajes from '../modules/transportes/pages/TransportesViajes'
+import TransportesCotizaciones from '../modules/transportes/pages/TransportesCotizaciones'
+import TransportesFacturacion from '../modules/transportes/pages/TransportesFacturacion'
+import TransportesReportes from '../modules/transportes/pages/TransportesReportes'
+
+
 const ROLES_ADMIN = ['Administrador'];
 const ROLES_ADMIN_FLOTA = ['Administrador', 'Analista de Flota'];
 const ROLES_ADMIN_CS = ['Administrador', 'Servicio al Cliente'];
@@ -117,7 +125,16 @@ function AppRoutes() {
         <Route path="/custodia" element={<CustodiaDashboard />} />
         <Route path="/custodia/banos" element={<BanosDashboard />} />
         <Route path="/custodia/encargos" element={<EncargosDashboard />} />
+
+        {/* Viajes Especiales / Transportes Module */}
+        <Route path="/transportes/dashboard" element={<TransportesDashboard />} />
+        <Route path="/transportes/instituciones" element={<TransportesInstituciones />} />
+        <Route path="/transportes/viajes" element={<TransportesViajes />} />
+        <Route path="/transportes/cotizaciones" element={<TransportesCotizaciones />} />
+        <Route path="/transportes/facturacion" element={<TransportesFacturacion />} />
+        <Route path="/transportes/reportes" element={<TransportesReportes />} />
       </Route>
+
 
       <Route element={<PrivateLayoutWrapper allowedRoles={ROLES_ADMIN_CS} />}>
         {/* Portal Feedback Sub-pages */}

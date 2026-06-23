@@ -14,6 +14,7 @@ const Sidebar = ({ isSidebarCollapsed, setIsSidebarCollapsed, openMenu, setOpenM
     const [isFinanzasOpen, setIsFinanzasOpen] = useState(false)
     const [isTallerOpen, setIsTallerOpen] = useState(false)
     const [isPagoVacacionesOpen, setIsPagoVacacionesOpen] = useState(false)
+    const [isTransportesOpen, setIsTransportesOpen] = useState(false)
 
     // Si la ruta actual es de operaciones o combustible, mantener abierto por defecto
     useEffect(() => {
@@ -38,8 +39,12 @@ const Sidebar = ({ isSidebarCollapsed, setIsSidebarCollapsed, openMenu, setOpenM
         if (location.pathname.startsWith('/pagovacaciones')) {
             setIsPagoVacacionesOpen(true)
         }
+        if (location.pathname.startsWith('/transportes')) {
+            setIsTransportesOpen(true)
+        }
 
     }, [location.pathname])
+
 
     // Configuración centralizada del menú
     const menuItems = [
@@ -76,6 +81,15 @@ const Sidebar = ({ isSidebarCollapsed, setIsSidebarCollapsed, openMenu, setOpenM
         { to: '/viajes/ocupacion', label: 'Análisis de Ocupación', icon: 'analytics', role: ['Administrador', 'Analista de Flota'] },
         { to: '/viajes/operaciones-rural', label: 'Operaciones Rurales', icon: 'map', role: ['Administrador', 'Analista de Flota'] },
         { to: '/viajes/analizador-ventas', label: 'Analizador de Ventas', icon: 'query_stats', role: ['Administrador', 'Analista de Flota'] },
+    ]
+
+    const transportesItems = [
+        { to: '/transportes/dashboard', label: 'Resumen', icon: 'dashboard', role: ['Administrador', 'Analista de Flota'] },
+        { to: '/transportes/viajes', label: 'Viajes Especiales', icon: 'explore', role: ['Administrador', 'Analista de Flota'] },
+        { to: '/transportes/instituciones', label: 'Instituciones', icon: 'apartment', role: ['Administrador', 'Analista de Flota'] },
+        { to: '/transportes/cotizaciones', label: 'Cotizaciones', icon: 'description', role: ['Administrador', 'Analista de Flota'] },
+        { to: '/transportes/facturacion', label: 'Facturación y Pagos', icon: 'payments', role: ['Administrador', 'Analista de Flota'] },
+        { to: '/transportes/reportes', label: 'Reportes Financieros', icon: 'monitoring', role: ['Administrador', 'Analista de Flota'] },
     ]
 
     const feedbackItems = [
@@ -123,6 +137,7 @@ const Sidebar = ({ isSidebarCollapsed, setIsSidebarCollapsed, openMenu, setOpenM
     const filteredCustodia = filterItems(custodiaItems);
     const filteredFinanzas = filterItems(finanzasItems);
     const filteredPagoVacaciones = filterItems(pagoVacacionesItems);
+    const filteredTransportes = filterItems(transportesItems);
 
 
     const isOpsActive = location.pathname.startsWith('/combustible') || location.pathname.startsWith('/operaciones');
@@ -132,6 +147,8 @@ const Sidebar = ({ isSidebarCollapsed, setIsSidebarCollapsed, openMenu, setOpenM
     const isFinanzasActive = location.pathname.startsWith('/finanzas');
     const isTallerActive = location.pathname.startsWith('/taller');
     const isPagoVacacionesActive = location.pathname.startsWith('/pagovacaciones');
+    const isTransportesActive = location.pathname.startsWith('/transportes');
+
 
 
     return (
@@ -430,6 +447,66 @@ const Sidebar = ({ isSidebarCollapsed, setIsSidebarCollapsed, openMenu, setOpenM
                             )}
                         </div>
                     )}
+
+                    {/* SECCIÓN VIAJES ESPECIALES DESPLEGABLE */}
+                    {filteredTransportes.length > 0 && (
+                        <div className="pt-2">
+                            <button
+                                onClick={() => setIsTransportesOpen(!isTransportesOpen)}
+                                className={`w-full flex items-center ${isSidebarCollapsed ? 'justify-center' : 'justify-between px-4'} py-3 rounded-xl transition-all duration-200 ${isTransportesActive && !isTransportesOpen
+                                    ? 'bg-[var(--bg-primary)] text-[#005ea4] font-bold'
+                                    : 'text-[var(--text-secondary)] hover:bg-[var(--bg-primary)] hover:text-[var(--text-primary)] font-semibold'
+                                    }`}
+                            >
+                                <div className="flex items-center gap-3">
+                                    <span className="material-symbols-outlined text-[20px] flex-shrink-0">airport_shuttle</span>
+                                    {!isSidebarCollapsed && <span className="text-[13px] whitespace-nowrap">Viajes Especiales</span>}
+                                </div>
+                                {!isSidebarCollapsed && (
+                                    <span className={`material-symbols-outlined text-[18px] transition-transform duration-300 ${isTransportesOpen ? 'rotate-180' : ''}`}>
+                                        expand_more
+                                    </span>
+                                )}
+                            </button>
+
+                            {isTransportesOpen && !isSidebarCollapsed && (
+                                <div className="mt-1 space-y-0.5 ml-3">
+                                    {filteredTransportes.map((subItem) => (
+                                        <NavLink
+                                            key={subItem.to}
+                                            to={subItem.to}
+                                            end={subItem.to === '/transportes/dashboard'}
+                                            className={({ isActive }) =>
+                                                `w-full flex items-center gap-3 px-5 py-2.5 rounded-xl transition-all duration-200 ${isActive
+                                                    ? 'bg-[#005ea4] text-white font-bold shadow-lg shadow-blue-500/20'
+                                                    : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-primary)] font-medium'
+                                                }`
+                                            }
+                                        >
+                                            <span className="material-symbols-outlined text-[18px] flex-shrink-0">{subItem.icon}</span>
+                                            <span className="text-[12px] whitespace-nowrap">{subItem.label}</span>
+                                        </NavLink>
+                                    ))}
+                                </div>
+                            )}
+
+                            {isSidebarCollapsed && isTransportesOpen && (
+                                <div className="hidden group-hover:block absolute left-full top-0 ml-2 bg-[var(--card-bg)]/90 backdrop-blur-xl shadow-2xl rounded-2xl border border-white/5 p-2 z-[100] min-w-[220px]">
+                                    {filteredTransportes.map((subItem) => (
+                                        <NavLink
+                                            key={subItem.to}
+                                            to={subItem.to}
+                                            className="flex items-center gap-2 px-3 py-2 text-[11px] text-slate-500 hover:bg-slate-50 rounded-lg"
+                                        >
+                                            <span className="material-symbols-outlined text-[14px]">{subItem.icon}</span>
+                                            {subItem.label}
+                                        </NavLink>
+                                    ))}
+                                </div>
+                            )}
+                        </div>
+                    )}
+
 
                     {/* SECCIÓN FEEDBACK DESPLEGABLE */}
                     {filteredFeedback.length > 0 && (

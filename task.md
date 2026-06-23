@@ -1,0 +1,16 @@
+- [x] Configurar la base de datos MySQL `igillai1_transportes` en `app/core/legacy_mysql.py` (get_transportes_db)
+- [x] Crear esquemas Pydantic en `app/modules/transportes/schemas/transportes_schema.py`
+- [x] Crear repositorio `app/modules/transportes/repository/transportes_repository.py` con operaciones CRUD y recálculo de abonos
+- [x] Implementar endpoints FastAPI en `app/modules/transportes/api/transportes_api.py`
+- [x] Registrar el router en `main.py` bajo el prefijo `/api/v1` con restricciones de rol (ADMIN, ANALISTA_FLOTA)
+- [x] Crear servicio frontend `src/modules/transportes/services/transportesService.js`
+- [x] Crear páginas React para el módulo de Transportes Especiales:
+  - [x] Dashboard (`TransportesDashboard.jsx` con tarjetas KPI y listado reactivo)
+  - [x] Instituciones (`TransportesInstituciones.jsx` con modal CRUD)
+  - [x] Viajes Especiales (`TransportesViajes.jsx` con modal CRUD y exportación PDF con jspdf)
+  - [x] Cotizaciones (`TransportesCotizaciones.jsx` con modal CRUD y exportación PDF con jspdf)
+  - [x] Facturación (`TransportesFacturacion.jsx` con gestión de abonos y asignación de facturas en modal de Cobranza)
+  - [x] Reportes Financieros (`TransportesReportes.jsx` con balances y motor de impresión nativo window.print)
+- [x] Configurar enrutado en `src/routes/AppRoutes.jsx` para asociar las nuevas vistas
+- [x] Integrar menú desplegable en `src/components/layout/sidebar.jsx` para acceso directo con restricciones de rol
+- [x] Verificar compilación final (`npm run build`) del frontend sin errores y actualizar walkthrough.md

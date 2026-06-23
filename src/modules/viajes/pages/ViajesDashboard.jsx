@@ -7,7 +7,7 @@ import {
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useViajes } from '../hooks/useViajes';
-import { getPasajesContactos } from '../services/viajesService';
+import { getPasajesContactos, getViajesStatsSummary, getViajesDailyPerformance } from '../services/viajesService';
 import { useTheme } from '../../../context/ThemeContext';
 import PageTitle from '../../../components/ui/PageTitle';
 
@@ -162,80 +162,11 @@ const MemoizedBarChartCanales = memo(({ data, isDarkMode }) => (
   </ResponsiveContainer>
 ));
 
-const GaussDistributionChart = memo(({ data, metric, isDarkMode }) => {
-  const gaussData = useMemo(() => {
-    if (!data || data.length < 3) return [];
-    const values = data.map(d => d[metric]);
-    const min = Math.min(...values);
-    const max = Math.max(...values);
-    const mean = values.reduce((a, b) => a + b, 0) / values.length;
-    const stdDev = Math.sqrt(values.reduce((s, v) => s + Math.pow(v - mean, 2), 0) / values.length) || 1;
-
-    const points = [];
-    const start = Math.max(0, min - stdDev);
-    const end = max + stdDev;
-    const step = (end - start) / 80;
-
-    for (let i = 0; i <= 80; i++) {
-      const x = start + i * step;
-      const y = (1 / (stdDev * Math.sqrt(2 * Math.PI))) * Math.exp(-0.5 * Math.pow((x - mean) / stdDev, 2));
-      points.push({
-        tickets: Math.round(x),
-        probability: y
-      });
-    }
-    return { points, mean: Math.round(mean) };
-  }, [data, metric]);
-
-  if (!gaussData.points?.length) return (
-    <div style={{ height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text-secondary)' }}>
-      Datos insuficientes para generar curva de distribución
-    </div>
-  );
-
-  return (
-    <ResponsiveContainer width="100%" height="100%">
-      <AreaChart data={gaussData.points} margin={{ top: 20, right: 30, left: 10, bottom: 20 }}>
-        <defs>
-          <linearGradient id="colorGauss" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="5%" stopColor="#8b5cf6" stopOpacity={0.4} />
-            <stop offset="95%" stopColor="#8b5cf6" stopOpacity={0} />
-          </linearGradient>
-        </defs>
-        <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={isDarkMode ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.05)'} />
-        <XAxis
-          dataKey="tickets"
-          type="number"
-          domain={['auto', 'auto']}
-          tick={{ fill: 'var(--text-secondary)', fontSize: 10 }}
-          axisLine={false}
-          tickLine={false}
-        />
-        <YAxis hide />
-        <Tooltip
-          contentStyle={{ background: isDarkMode ? '#0d1526' : '#fff', border: '1px solid var(--border-color)', borderRadius: 12 }}
-          formatter={() => [null, 'Frecuencia de Rendimiento']}
-          labelFormatter={(label) => `${label} Boletos`}
-        />
-        <Area
-          type="monotone"
-          dataKey="probability"
-          stroke="#8b5cf6"
-          strokeWidth={3}
-          fillOpacity={1}
-          fill="url(#colorGauss)"
-          animationDuration={1500}
-        />
-        <ReferenceLine
-          x={gaussData.mean}
-          stroke="#f43f5e"
-          strokeDasharray="3 3"
-          label={{ value: `Media: ${gaussData.mean}`, position: 'top', fill: '#f43f5e', fontSize: 11, fontWeight: 700 }}
-        />
-      </AreaChart>
-    </ResponsiveContainer>
-  );
-});
+const formatYAxis = (tick) => {
+  if (tick >= 1000000) return `${(tick / 1000000).toFixed(1)} M`;
+  if (tick >= 1000) return `${(tick / 1000).toFixed(0)} k`;
+  return tick;
+};
 
 /* ─── Main Component ────────────────────────────────────────────────────── */
 
@@ -244,6 +175,211 @@ const ViajesDashboard = () => {
   const TEXT_PRIMARY = 'var(--text-primary)';
   const TEXT_SECONDARY = 'var(--text-secondary)';
   const INPUT = INPUT_STYLE(isDarkMode);
+
+  // Monthly Comparison states
+  const [monthA, setMonthA] = useState('2026-05');
+  const [monthB, setMonthB] = useState('2026-06');
+  const [compLoading, setCompLoading] = useState(false);
+  const [compError, setCompError] = useState(null);
+  const [compStatsA, setCompStatsA] = useState(null);
+  const [compStatsB, setCompStatsB] = useState(null);
+  const [compDailyA, setCompDailyA] = useState([]);
+  const [compDailyB, setCompDailyB] = useState([]);
+  const [compMetric, setCompMetric] = useState('ventas'); // 'ventas' or 'ocupacion'
+
+  const monthOptions = useMemo(() => {
+    const options = [];
+    const start = new Date(2025, 0); // Enero 2025
+    const end = new Date(); // Fecha actual
+    if (end < new Date(2026, 5)) {
+      end.setFullYear(2026);
+      end.setMonth(5);
+    }
+    const monthNames = [
+      'Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio',
+      'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'
+    ];
+    let current = new Date(start);
+    while (current <= end) {
+      const year = current.getFullYear();
+      const month = current.getMonth();
+      const monthStr = String(month + 1).padStart(2, '0');
+      options.push({
+        label: `${monthNames[month]} ${year}`,
+        value: `${year}-${monthStr}`
+      });
+      current.setMonth(current.getMonth() + 1);
+    }
+    return options.reverse();
+  }, []);
+
+  useEffect(() => {
+    let isMounted = true;
+    const fetchCompData = async () => {
+      setCompLoading(true);
+      setCompError(null);
+      try {
+        const getMonthDateRange = (mStr) => {
+          const [y, m] = mStr.split('-').map(Number);
+          const start = `${y}-${String(m).padStart(2, '0')}-01`;
+          const lastDay = new Date(y, m, 0).getDate();
+          const end = `${y}-${String(m).padStart(2, '0')}-${String(lastDay).padStart(2, '0')}`;
+          return { fecha_inicio: start, fecha_fin: end };
+        };
+
+        const rangeA = getMonthDateRange(monthA);
+        const rangeB = getMonthDateRange(monthB);
+
+        const [resStatsA, resStatsB, resDailyA, resDailyB] = await Promise.all([
+          getViajesStatsSummary(rangeA),
+          getViajesStatsSummary(rangeB),
+          getViajesDailyPerformance(rangeA),
+          getViajesDailyPerformance(rangeB)
+        ]);
+
+        if (isMounted) {
+          setCompStatsA(resStatsA);
+          setCompStatsB(resStatsB);
+          setCompDailyA(resDailyA || []);
+          setCompDailyB(resDailyB || []);
+        }
+      } catch (err) {
+        console.error('Error loading comparison data:', err);
+        if (isMounted) {
+          setCompError('Error al cargar datos comparativos');
+        }
+      } finally {
+        if (isMounted) {
+          setCompLoading(false);
+        }
+      }
+    };
+
+    fetchCompData();
+    return () => {
+      isMounted = false;
+    };
+  }, [monthA, monthB]);
+
+  const renderCompCard = (title, Icon, valA, valB, isCurrency = false, isPercent = false) => {
+    const rawA = parseFloat(valA) || 0;
+    const rawB = parseFloat(valB) || 0;
+    const diff = rawB - rawA;
+    const pct = rawA > 0 ? (diff / rawA) * 100 : (rawB > 0 ? 100 : 0);
+
+    const formattedA = isCurrency
+      ? valA.toLocaleString('es-CL', { style: 'currency', currency: 'CLP', maximumFractionDigits: 0 })
+      : (isPercent ? `${valA.toFixed(1)}%` : valA.toLocaleString('es-CL'));
+      
+    const formattedB = isCurrency
+      ? valB.toLocaleString('es-CL', { style: 'currency', currency: 'CLP', maximumFractionDigits: 0 })
+      : (isPercent ? `${valB.toFixed(1)}%` : valB.toLocaleString('es-CL'));
+
+    const diffFormatted = isCurrency
+      ? (diff >= 0 ? '+' : '') + diff.toLocaleString('es-CL', { style: 'currency', currency: 'CLP', maximumFractionDigits: 0 })
+      : (diff >= 0 ? '+' : '') + (isPercent ? `${diff.toFixed(1)}%` : diff.toLocaleString('es-CL'));
+
+    const pctFormatted = (pct >= 0 ? '+' : '') + pct.toFixed(1) + '%';
+
+    const isNegative = diff < 0;
+    const badgeBg = isNegative ? 'rgba(244, 63, 94, 0.12)' : 'rgba(16, 185, 129, 0.12)';
+    const badgeColor = isNegative ? '#f43f5e' : '#10b981';
+    const TrendIcon = isNegative ? TrendingDown : TrendingUp;
+
+    const total = Math.abs(rawA) + Math.abs(rawB);
+    const splitA = total > 0 ? (Math.abs(rawA) / total) * 100 : 50;
+    const splitB = total > 0 ? (Math.abs(rawB) / total) * 100 : 50;
+
+    return (
+      <div style={{
+        ...CARD(isDarkMode),
+        flex: '1 1 200px',
+        padding: '1.25rem',
+        display: 'flex',
+        flexDirection: 'column',
+        justifyContent: 'space-between',
+        minWidth: '220px'
+      }}>
+        <div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '1rem' }}>
+            <Icon size={16} style={{ color: '#3b82f6' }} />
+            <span style={{ color: 'var(--text-secondary)', fontSize: '0.8rem', fontWeight: 700 }}>{title}</span>
+          </div>
+
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.5rem', marginBottom: '0.75rem' }}>
+            <div style={{ minWidth: 0 }}>
+              <p style={{ margin: 0, fontSize: '0.65rem', fontWeight: 800, color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.05em', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                {monthOptions.find(o => o.value === monthA)?.label || monthA}
+              </p>
+              <p 
+                style={{ 
+                  margin: '0.2rem 0 0', 
+                  fontSize: isCurrency ? '0.9rem' : '1.05rem', 
+                  fontWeight: 800, 
+                  color: 'var(--text-primary)',
+                  whiteSpace: 'nowrap',
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis'
+                }} 
+                title={compLoading ? 'Cargando...' : formattedA}
+              >
+                {compLoading ? '...' : formattedA}
+              </p>
+            </div>
+            <div style={{ minWidth: 0 }}>
+              <p style={{ margin: 0, fontSize: '0.65rem', fontWeight: 800, color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.05em', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                {monthOptions.find(o => o.value === monthB)?.label || monthB}
+              </p>
+              <p 
+                style={{ 
+                  margin: '0.2rem 0 0', 
+                  fontSize: isCurrency ? '0.9rem' : '1.05rem', 
+                  fontWeight: 800, 
+                  color: 'var(--text-primary)',
+                  whiteSpace: 'nowrap',
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis'
+                }} 
+                title={compLoading ? 'Cargando...' : formattedB}
+              >
+                {compLoading ? '...' : formattedB}
+              </p>
+            </div>
+          </div>
+
+          <div style={{ display: 'flex', height: '5px', borderRadius: '2.5px', overflow: 'hidden', background: isDarkMode ? 'rgba(255,255,255,0.05)' : '#cbd5e1', marginBottom: '1rem' }}>
+            <div style={{ width: `${splitA}%`, background: '#3b82f6', transition: 'width 0.3s ease' }} />
+            <div style={{ width: `${splitB}%`, background: '#10b981', transition: 'width 0.3s ease' }} />
+          </div>
+        </div>
+
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderTop: isDarkMode ? '1px solid rgba(255,255,255,0.05)' : '1px solid rgba(0,0,0,0.05)', paddingTop: '0.75rem' }}>
+          <span style={{ fontSize: '0.7rem', color: 'var(--text-secondary)', fontWeight: 600 }}>Variación</span>
+          {compLoading ? (
+            <Skeleton h={22} w={80} mt={0} />
+          ) : (
+            <div style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: '0.3rem',
+              padding: '0.2rem 0.5rem',
+              borderRadius: '0.5rem',
+              background: badgeBg,
+              color: badgeColor,
+              fontSize: '0.75rem',
+              fontWeight: 700
+            }}>
+              <TrendIcon size={12} />
+              <span>{diffFormatted} ({pctFormatted})</span>
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  };
+
+  const labelMonthA = useMemo(() => monthOptions.find(o => o.value === monthA)?.label || monthA, [monthA, monthOptions]);
+  const labelMonthB = useMemo(() => monthOptions.find(o => o.value === monthB)?.label || monthB, [monthB, monthOptions]);
 
   const {
     loading,
@@ -802,6 +938,160 @@ const ViajesDashboard = () => {
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.4 }}
         >
+          {/* COMPARATIVA MENSUAL DE RENDIMIENTO */}
+          <div style={{ ...CARD(isDarkMode), marginBottom: '2.5rem', border: isDarkMode ? '1px solid rgba(59,130,246,0.2)' : '1px solid rgba(59,130,246,0.1)' }}>
+            {/* Section Header */}
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '2rem', flexWrap: 'wrap', gap: '1rem' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+                <div style={{ width: 38, height: 38, borderRadius: '0.75rem', background: 'rgba(59,130,246,0.15)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                  <Activity size={20} style={{ color: '#3b82f6' }} />
+                </div>
+                <div>
+                  <h3 style={{ color: 'var(--text-primary)', fontSize: '1.2rem', fontWeight: 800, margin: 0 }}>Comparativa Mensual de Rendimiento</h3>
+                  <p style={{ color: 'var(--text-secondary)', fontSize: '0.8rem', margin: '0.1rem 0 0' }}>Compara estadísticas operativas detalladas entre dos meses seleccionados</p>
+                </div>
+              </div>
+
+              {/* Month selectors */}
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+                <select
+                  value={monthA}
+                  onChange={(e) => setMonthA(e.target.value)}
+                  style={{ ...INPUT_STYLE(isDarkMode), width: 'auto', padding: '0.5rem 1.5rem 0.5rem 1rem', cursor: 'pointer' }}
+                >
+                  {monthOptions.map(o => (
+                    <option key={o.value} value={o.value} disabled={o.value === monthB}>
+                      {o.label}
+                    </option>
+                  ))}
+                </select>
+                <span style={{ color: 'var(--text-secondary)', fontSize: '0.8rem', fontWeight: 700 }}>vs</span>
+                <select
+                  value={monthB}
+                  onChange={(e) => setMonthB(e.target.value)}
+                  style={{ ...INPUT_STYLE(isDarkMode), width: 'auto', padding: '0.5rem 1.5rem 0.5rem 1rem', cursor: 'pointer' }}
+                >
+                  {monthOptions.map(o => (
+                    <option key={o.value} value={o.value} disabled={o.value === monthA}>
+                      {o.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            {compError && (
+              <div style={{ color: '#f43f5e', fontSize: '0.9rem', marginBottom: '1.5rem', fontWeight: 600 }}>
+                ⚠️ {compError}
+              </div>
+            )}
+
+            {/* 6 Grid cards */}
+            <div style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(310px, 1fr))',
+              gap: '1.25rem',
+              marginBottom: '2.5rem'
+            }}>
+              {renderCompCard('Boletos Totales', Ticket, compStatsA?.total_boletos || 0, compStatsB?.total_boletos || 0)}
+              {renderCompCard('Ventas Oficina', DollarSign, compStatsA?.total_venta_boleteria || 0, compStatsB?.total_venta_boleteria || 0, true)}
+              {renderCompCard('Ventas Ruta', DollarSign, compStatsA?.total_venta_ruta || 0, compStatsB?.total_venta_ruta || 0, true)}
+              {renderCompCard('Ventas Totales', DollarSign, (compStatsA?.total_venta_general || 0), (compStatsB?.total_venta_general || 0), true)}
+              {renderCompCard('Ocupación Promedio', Activity, compStatsA?.ocupacion_promedio_dia || 0, compStatsB?.ocupacion_promedio_dia || 0, false, true)}
+              {renderCompCard('Cantidad de Viajes', MapPin, compStatsA?.cantidad_viajes || 0, compStatsB?.cantidad_viajes || 0)}
+            </div>
+
+            {/* Double Bar Chart */}
+            <div style={{ borderTop: isDarkMode ? '1px solid rgba(255,255,255,0.05)' : '1px solid rgba(0,0,0,0.05)', paddingTop: '2rem' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem', flexWrap: 'wrap', gap: '1rem' }}>
+                <div>
+                  <h4 style={{ color: 'var(--text-primary)', fontSize: '1rem', fontWeight: 800, margin: 0 }}>Rendimiento Promedio por Día de la Semana</h4>
+                  <p style={{ color: 'var(--text-secondary)', fontSize: '0.75rem', margin: '0.1rem 0 0' }}>Comparación de rendimiento diario promedio (Ventas u Ocupación) entre ambos meses</p>
+                </div>
+
+                {/* Toggle sales / occupancy */}
+                <div style={{ display: 'flex', background: 'rgba(30, 41, 59, 0.5)', padding: '0.25rem', borderRadius: '0.75rem', border: '1px solid rgba(255,255,255,0.1)' }}>
+                  <button
+                    onClick={() => setCompMetric('ventas')}
+                    style={{
+                      padding: '0.4rem 1rem', borderRadius: '0.6rem', border: 'none', cursor: 'pointer',
+                      fontSize: '0.75rem', fontWeight: 700, transition: 'all 0.2s',
+                      background: compMetric === 'ventas' ? '#3b82f6' : 'transparent',
+                      color: compMetric === 'ventas' ? '#fff' : 'var(--text-secondary)'
+                    }}
+                  >
+                    Ventas
+                  </button>
+                  <button
+                    onClick={() => setCompMetric('ocupacion')}
+                    style={{
+                      padding: '0.4rem 1rem', borderRadius: '0.6rem', border: 'none', cursor: 'pointer',
+                      fontSize: '0.75rem', fontWeight: 700, transition: 'all 0.2s',
+                      background: compMetric === 'ocupacion' ? '#3b82f6' : 'transparent',
+                      color: compMetric === 'ocupacion' ? '#fff' : 'var(--text-secondary)'
+                    }}
+                  >
+                    Ocupación
+                  </button>
+                </div>
+              </div>
+
+              <div style={{ height: 350, minWidth: 0, position: 'relative' }}>
+                {compLoading ? (
+                  <Skeleton h="100%" />
+                ) : (
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart data={
+                      ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'].map(day => {
+                        const dA = compDailyA.find(d => d.dia_semana === day) || {};
+                        const dB = compDailyB.find(d => d.dia_semana === day) || {};
+                        return {
+                          dia_semana: day,
+                          valA: compMetric === 'ventas'
+                            ? (dA.venta_boleteria_avg || 0) + (dA.venta_ruta_avg || 0)
+                            : (dA.ocupacion_avg || 0),
+                          valB: compMetric === 'ventas'
+                            ? (dB.venta_boleteria_avg || 0) + (dB.venta_ruta_avg || 0)
+                            : (dB.ocupacion_avg || 0)
+                        };
+                      })
+                    } margin={{ bottom: 20 }}>
+                      <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={isDarkMode ? 'rgba(255,255,255,0.02)' : 'rgba(0,0,0,0.02)'} />
+                      <XAxis dataKey="dia_semana" axisLine={{ stroke: '#475569', strokeWidth: 1 }} tickLine={false} tick={{ fill: isDarkMode ? '#e2e8f0' : '#475569', fontSize: 12, fontWeight: 700 }} />
+                      <YAxis
+                        axisLine={{ stroke: '#475569', strokeWidth: 1 }}
+                        tickLine={false}
+                        tick={{ fill: isDarkMode ? '#94a3b8' : '#475569', fontSize: 10 }}
+                        tickFormatter={val => compMetric === 'ventas' ? formatYAxis(val) : `${val}%`}
+                      />
+                      <Tooltip
+                        contentStyle={{
+                          background: isDarkMode ? 'rgba(15, 23, 42, 0.95)' : 'rgba(255, 255, 255, 0.95)',
+                          backdropFilter: 'blur(12px)',
+                          WebkitBackdropFilter: 'blur(12px)',
+                          border: isDarkMode ? '1px solid rgba(255,255,255,0.1)' : '1px solid rgba(0,0,0,0.1)',
+                          borderRadius: 12,
+                          boxShadow: '0 10px 30px rgba(0,0,0,0.15)',
+                          fontSize: '0.85rem',
+                          color: isDarkMode ? '#f8fafc' : '#0f172a'
+                        }}
+                        labelStyle={{ fontWeight: 'bold', color: isDarkMode ? '#94a3b8' : '#475569' }}
+                        itemStyle={{ color: isDarkMode ? '#f8fafc' : '#0f172a' }}
+                        formatter={(value) => compMetric === 'ventas'
+                          ? value.toLocaleString('es-CL', { style: 'currency', currency: 'CLP', maximumFractionDigits: 0 })
+                          : `${value.toFixed(1)}%`
+                        }
+                      />
+                      <Legend iconType="circle" wrapperStyle={{ fontSize: 12, color: 'var(--text-secondary)', paddingTop: 10 }} />
+                      <Bar name={labelMonthA} dataKey="valA" fill="#3b82f6" radius={[6, 6, 0, 0]} barSize={16} />
+                      <Bar name={labelMonthB} dataKey="valB" fill="#10b981" radius={[6, 6, 0, 0]} barSize={16} />
+                    </BarChart>
+                  </ResponsiveContainer>
+                )}
+              </div>
+            </div>
+          </div>
+
           {/* ANALYTICS ROW 1 */}
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(450px, 1fr))', gap: '1.5rem', marginBottom: '1.5rem' }}>
             {/* PIE CHART: DISTRIBUCIÓN DINÁMICA */}
@@ -859,7 +1149,7 @@ const ViajesDashboard = () => {
           </div>
 
           {/* PERFORMANCE BY TRAYECTO (Full Width) */}
-          {routeAnalytics.length > 1 && (
+          {routeAnalytics.length > 0 && (
             <div style={{ ...CARD(isDarkMode), marginBottom: '2rem' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginBottom: '1.5rem' }}>
                 <div style={{ width: 34, height: 34, borderRadius: '0.6rem', background: 'rgba(139,92,246,0.1)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
@@ -867,18 +1157,16 @@ const ViajesDashboard = () => {
                 </div>
                 <div>
                   <h3 style={{ color: 'var(--text-primary)', fontSize: '1.1rem', fontWeight: 800, margin: 0 }}>
-                    {filters.ruta.length === 0 && !filters.clasificacion ? 'Distribución de Boletos (Campana de Gauss)' : 'Boletos Vendidos por Ruta'}
+                    Boletos Vendidos por Ruta
                   </h3>
                   <p style={{ color: 'var(--text-secondary)', fontSize: '0.8rem', margin: 0 }}>
-                    {filters.ruta.length === 0 && !filters.clasificacion
-                      ? 'Análisis estadístico de densidad de ventas entre todas las rutas'
-                      : 'Desglose de boletos según canal de venta'}
+                    Desglose de boletos según canal de venta
                   </p>
                 </div>
               </div>
 
               {/* METRIC SELECTOR */}
-              <div style={{ display: 'flex', background: 'rgba(30, 41, 59, 0.5)', padding: '0.25rem', borderRadius: '0.75rem', border: '1px solid rgba(255,255,255,0.1)', marginBottom: '1.5rem', alignSelf: 'flex-start' }}>
+              <div style={{ display: 'flex', background: 'rgba(30, 41, 59, 0.5)', padding: '0.25rem', borderRadius: '0.75rem', border: '1px solid rgba(255,255,255,0.1)', marginBottom: '1.5rem', alignSelf: 'flex-start', width: 'fit-content' }}>
                 <button
                   onClick={() => setTicketMetric('boletos_totales')}
                   style={{
@@ -914,134 +1202,77 @@ const ViajesDashboard = () => {
                 </button>
               </div>
               <div style={{
-                height: (filters.ruta.length === 0 && !filters.clasificacion) ? 220 : Math.max(320, routeAnalytics.length * 35),
-                minHeight: (filters.ruta.length === 0 && !filters.clasificacion) ? 220 : 320,
+                height: Math.max(320, routeAnalytics.length * 35),
+                minHeight: 320,
                 minWidth: 0,
-                position: 'relative',
-                transition: 'height 0.3s ease'
+                position: 'relative'
               }}>
                 {loadingCharts ? <Skeleton h="100%" /> : (
-                  filters.ruta.length === 0 && !filters.clasificacion ? (
-                    <GaussDistributionChart data={routeAnalytics} metric={ticketMetric} isDarkMode={isDarkMode} />
-                  ) : (
-                    <ResponsiveContainer width="100%" height="100%">
-                      <BarChart
-                        data={[...routeAnalytics].sort((a, b) => b[ticketMetric] - a[ticketMetric])}
-                        layout="vertical"
-                        margin={{ left: 20, right: 40 }}
-                      >
-                        <defs>
-                          <linearGradient id="colorBoletoTotales" x1="0" y1="0" x2="1" y2="0">
-                            <stop offset="0%" stopColor="#8b5cf6" stopOpacity={0.25} />
-                            <stop offset="100%" stopColor="#8b5cf6" stopOpacity={0.9} />
-                          </linearGradient>
-                          <linearGradient id="colorBoletoOficina" x1="0" y1="0" x2="1" y2="0">
-                            <stop offset="0%" stopColor="#3b82f6" stopOpacity={0.25} />
-                            <stop offset="100%" stopColor="#3b82f6" stopOpacity={0.9} />
-                          </linearGradient>
-                          <linearGradient id="colorBoletoRuta" x1="0" y1="0" x2="1" y2="0">
-                            <stop offset="0%" stopColor="#10b981" stopOpacity={0.25} />
-                            <stop offset="100%" stopColor="#10b981" stopOpacity={0.9} />
-                          </linearGradient>
-                        </defs>
-                        <CartesianGrid strokeDasharray="3 3" horizontal={false} vertical={true} stroke={isDarkMode ? 'rgba(255,255,255,0.02)' : 'rgba(0,0,0,0.02)'} />
-                        <XAxis type="number" axisLine={{ stroke: '#475569', strokeWidth: 1 }} tickLine={false} tick={{ fill: isDarkMode ? '#94a3b8' : '#475569', fontSize: 10 }} />
-                        <YAxis
-                          dataKey="trayecto"
-                          type="category"
-                          axisLine={{ stroke: '#475569', strokeWidth: 1 }}
-                          tickLine={false}
-                          tick={{ fill: isDarkMode ? '#e2e8f0' : '#475569', fontSize: 10, fontWeight: 600 }}
-                          width={180}
-                        />
-                        <Tooltip
-                          contentStyle={{ 
-                            background: isDarkMode ? 'rgba(15, 23, 42, 0.95)' : 'rgba(255, 255, 255, 0.95)', 
-                            backdropFilter: 'blur(12px)',
-                            WebkitBackdropFilter: 'blur(12px)',
-                            border: isDarkMode ? '1px solid rgba(255,255,255,0.1)' : '1px solid rgba(0,0,0,0.1)', 
-                            borderRadius: 12, 
-                            boxShadow: '0 10px 30px rgba(0,0,0,0.15)',
-                            fontSize: '0.85rem',
-                            color: isDarkMode ? '#f8fafc' : '#0f172a'
-                          }}
-                          labelStyle={{ fontWeight: 'bold', color: isDarkMode ? '#94a3b8' : '#475569' }}
-                          itemStyle={{ color: isDarkMode ? '#f8fafc' : '#0f172a' }}
-                          formatter={(value) => [`${value.toLocaleString()} boletos`, ticketMetric === 'boletos_totales' ? 'Total' : (ticketMetric === 'boletos_oficina' ? 'Oficina' : 'Ruta')]}
-                        />
-                        <Bar name="Boletos" dataKey={ticketMetric} radius={[0, 6, 6, 0]}>
-                          {routeAnalytics.map((entry, index) => {
-                            const fillUrl = ticketMetric === 'boletos_totales' ? 'url(#colorBoletoTotales)' : (ticketMetric === 'boletos_oficina' ? 'url(#colorBoletoOficina)' : 'url(#colorBoletoRuta)');
-                            const strokeColor = ticketMetric === 'boletos_totales' ? '#8b5cf6' : (ticketMetric === 'boletos_oficina' ? '#3b82f6' : '#10b981');
-                            return (
-                              <Cell 
-                                key={`cell-${index}`} 
-                                fill={fillUrl} 
-                                stroke={strokeColor}
-                                strokeWidth={1}
-                              />
-                            );
-                          })}
-                        </Bar>
-                      </BarChart>
-                    </ResponsiveContainer>
-                  )
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart
+                      data={[...routeAnalytics].sort((a, b) => b[ticketMetric] - a[ticketMetric])}
+                      layout="vertical"
+                      margin={{ left: 20, right: 40 }}
+                    >
+                      <defs>
+                        <linearGradient id="colorBoletoTotales" x1="0" y1="0" x2="1" y2="0">
+                          <stop offset="0%" stopColor="#8b5cf6" stopOpacity={0.25} />
+                          <stop offset="100%" stopColor="#8b5cf6" stopOpacity={0.9} />
+                        </linearGradient>
+                        <linearGradient id="colorBoletoOficina" x1="0" y1="0" x2="1" y2="0">
+                          <stop offset="0%" stopColor="#3b82f6" stopOpacity={0.25} />
+                          <stop offset="100%" stopColor="#3b82f6" stopOpacity={0.9} />
+                        </linearGradient>
+                        <linearGradient id="colorBoletoRuta" x1="0" y1="0" x2="1" y2="0">
+                          <stop offset="0%" stopColor="#10b981" stopOpacity={0.25} />
+                          <stop offset="100%" stopColor="#10b981" stopOpacity={0.9} />
+                        </linearGradient>
+                      </defs>
+                      <CartesianGrid strokeDasharray="3 3" horizontal={false} vertical={true} stroke={isDarkMode ? 'rgba(255,255,255,0.02)' : 'rgba(0,0,0,0.02)'} />
+                      <XAxis type="number" axisLine={{ stroke: '#475569', strokeWidth: 1 }} tickLine={false} tick={{ fill: isDarkMode ? '#94a3b8' : '#475569', fontSize: 10 }} />
+                      <YAxis
+                        dataKey="trayecto"
+                        type="category"
+                        axisLine={{ stroke: '#475569', strokeWidth: 1 }}
+                        tickLine={false}
+                        tick={{ fill: isDarkMode ? '#e2e8f0' : '#475569', fontSize: 10, fontWeight: 600 }}
+                        width={180}
+                      />
+                      <Tooltip
+                        contentStyle={{ 
+                          background: isDarkMode ? 'rgba(15, 23, 42, 0.95)' : 'rgba(255, 255, 255, 0.95)', 
+                          backdropFilter: 'blur(12px)',
+                          WebkitBackdropFilter: 'blur(12px)',
+                          border: isDarkMode ? '1px solid rgba(255,255,255,0.1)' : '1px solid rgba(0,0,0,0.1)', 
+                          borderRadius: 12, 
+                          boxShadow: '0 10px 30px rgba(0,0,0,0.15)',
+                          fontSize: '0.85rem',
+                          color: isDarkMode ? '#f8fafc' : '#0f172a'
+                        }}
+                        labelStyle={{ fontWeight: 'bold', color: isDarkMode ? '#94a3b8' : '#475569' }}
+                        itemStyle={{ color: isDarkMode ? '#f8fafc' : '#0f172a' }}
+                        formatter={(value) => [`${value.toLocaleString()} boletos`, ticketMetric === 'boletos_totales' ? 'Total' : (ticketMetric === 'boletos_oficina' ? 'Oficina' : 'Ruta')]}
+                      />
+                      <Bar name="Boletos" dataKey={ticketMetric} radius={[0, 6, 6, 0]}>
+                        {routeAnalytics.map((entry, index) => {
+                          const fillUrl = ticketMetric === 'boletos_totales' ? 'url(#colorBoletoTotales)' : (ticketMetric === 'boletos_oficina' ? 'url(#colorBoletoOficina)' : 'url(#colorBoletoRuta)');
+                          const strokeColor = ticketMetric === 'boletos_totales' ? '#8b5cf6' : (ticketMetric === 'boletos_oficina' ? '#3b82f6' : '#10b981');
+                          return (
+                            <Cell 
+                              key={`cell-${index}`} 
+                              fill={fillUrl} 
+                              stroke={strokeColor}
+                              strokeWidth={1}
+                            />
+                          );
+                        })}
+                      </Bar>
+                    </BarChart>
+                  </ResponsiveContainer>
                 )}
               </div>
             </div>
           )}
-
-          {/* DAILY AVERAGE PERFORMANCE CHART */}
-          <div style={{ ...CARD(isDarkMode), marginBottom: '2rem' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginBottom: '1.5rem' }}>
-              <div style={{ width: 34, height: 34, borderRadius: '0.6rem', background: 'rgba(16,185,129,0.1)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                <BarChart3 size={18} style={{ color: '#10b981' }} />
-              </div>
-              <div>
-                <h3 style={{ color: 'var(--text-primary)', fontSize: '1.1rem', fontWeight: 800, margin: 0 }}>Rendimiento Promedio por Día de Semana</h3>
-                <p style={{ color: 'var(--text-secondary)', fontSize: '0.8rem', margin: 0 }}>Comparativa de ventas promedio por salida (Oficina vs Ruta)</p>
-              </div>
-            </div>
-            <div style={{ height: 300, minWidth: 0, position: 'relative' }}>
-              {loadingCharts ? <Skeleton h="100%" /> : (
-                <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={dailyPerformance} margin={{ bottom: 20 }}>
-                    <defs>
-                      <linearGradient id="colorAvgBoleteria" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="0%" stopColor="#3b82f6" stopOpacity={0.9} />
-                        <stop offset="100%" stopColor="#3b82f6" stopOpacity={0.25} />
-                      </linearGradient>
-                      <linearGradient id="colorAvgRuta" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="0%" stopColor="#10b981" stopOpacity={0.9} />
-                        <stop offset="100%" stopColor="#10b981" stopOpacity={0.25} />
-                      </linearGradient>
-                    </defs>
-                    <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={isDarkMode ? 'rgba(255,255,255,0.02)' : 'rgba(0,0,0,0.02)'} />
-                    <XAxis dataKey="dia_semana" axisLine={{ stroke: '#475569', strokeWidth: 1 }} tickLine={false} tick={{ fill: isDarkMode ? '#e2e8f0' : '#475569', fontSize: 12, fontWeight: 700 }} />
-                    <YAxis axisLine={{ stroke: '#475569', strokeWidth: 1 }} tickLine={false} tick={{ fill: isDarkMode ? '#94a3b8' : '#475569', fontSize: 10 }} />
-                    <Tooltip
-                      contentStyle={{ 
-                        background: isDarkMode ? 'rgba(15, 23, 42, 0.95)' : 'rgba(255, 255, 255, 0.95)', 
-                        backdropFilter: 'blur(12px)',
-                        WebkitBackdropFilter: 'blur(12px)',
-                        border: isDarkMode ? '1px solid rgba(255,255,255,0.1)' : '1px solid rgba(0,0,0,0.1)', 
-                        borderRadius: 12,
-                        boxShadow: '0 10px 30px rgba(0,0,0,0.15)',
-                        fontSize: '0.85rem',
-                        color: isDarkMode ? '#f8fafc' : '#0f172a'
-                      }}
-                      labelStyle={{ fontWeight: 'bold', color: isDarkMode ? '#94a3b8' : '#475569' }}
-                      itemStyle={{ color: isDarkMode ? '#f8fafc' : '#0f172a' }}
-                      formatter={(value) => value.toLocaleString('es-CL', { style: 'currency', currency: 'CLP' })}
-                    />
-                    <Legend iconType="circle" wrapperStyle={{ fontSize: 12, color: 'var(--text-secondary)', paddingTop: 10 }} />
-                    <Bar name="Venta Oficina (Avg)" dataKey="venta_boleteria_avg" fill="url(#colorAvgBoleteria)" stroke="#3b82f6" strokeWidth={1} radius={[8, 8, 0, 0]} barSize={24} />
-                    <Bar name="Venta Ruta (Avg)" dataKey="venta_ruta_avg" fill="url(#colorAvgRuta)" stroke="#10b981" strokeWidth={1} radius={[8, 8, 0, 0]} barSize={24} />
-                  </BarChart>
-                </ResponsiveContainer>
-              )}
-            </div>
-          </div>
         </motion.div>
       )}
 
