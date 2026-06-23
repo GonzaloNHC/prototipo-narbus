@@ -85,6 +85,29 @@ export const getSibusGastosIngresos = async (params = {}) => {
   }
 };
 
+export const dispatchDefontanaWorkflow = async () => {
+  try {
+    const response = await axios.post(`${API_URL}/api/v1/workflows/dispatch`, { target: 'defontana' }, {
+      headers: getHeaders()
+    });
+    return response.data;
+  } catch (error) {
+    throw error;
+  }
+};
+
+export const getDefontanaWorkflowStatus = async () => {
+  try {
+    const response = await axios.get(`${API_URL}/api/v1/workflows/runs/latest`, {
+      headers: getHeaders(),
+      params: { target: 'defontana' }
+    });
+    return response.data;
+  } catch (error) {
+    throw error;
+  }
+};
+
 export const updateOtros = async (otrosId, data) => {
   try {
     const response = await axios.patch(`${API_URL}/api/v1/finanzas/otros/${otrosId}`, data, {

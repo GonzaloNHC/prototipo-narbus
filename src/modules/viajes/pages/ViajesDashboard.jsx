@@ -7,7 +7,7 @@ import {
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useViajes } from '../hooks/useViajes';
-import { getPasajesContactos, getViajesStatsSummary, getViajesDailyPerformance } from '../services/viajesService';
+import { getPasajesContactos } from '../services/viajesService';
 import { useTheme } from '../../../context/ThemeContext';
 import PageTitle from '../../../components/ui/PageTitle';
 
@@ -162,6 +162,80 @@ const MemoizedBarChartCanales = memo(({ data, isDarkMode }) => (
   </ResponsiveContainer>
 ));
 
+const GaussDistributionChart = memo(({ data, metric, isDarkMode }) => {
+  const gaussData = useMemo(() => {
+    if (!data || data.length < 3) return [];
+    const values = data.map(d => d[metric]);
+    const min = Math.min(...values);
+    const max = Math.max(...values);
+    const mean = values.reduce((a, b) => a + b, 0) / values.length;
+    const stdDev = Math.sqrt(values.reduce((s, v) => s + Math.pow(v - mean, 2), 0) / values.length) || 1;
+
+    const points = [];
+    const start = Math.max(0, min - stdDev);
+    const end = max + stdDev;
+    const step = (end - start) / 80;
+
+    for (let i = 0; i <= 80; i++) {
+      const x = start + i * step;
+      const y = (1 / (stdDev * Math.sqrt(2 * Math.PI))) * Math.exp(-0.5 * Math.pow((x - mean) / stdDev, 2));
+      points.push({
+        tickets: Math.round(x),
+        probability: y
+      });
+    }
+    return { points, mean: Math.round(mean) };
+  }, [data, metric]);
+
+  if (!gaussData.points?.length) return (
+    <div style={{ height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text-secondary)' }}>
+      Datos insuficientes para generar curva de distribución
+    </div>
+  );
+
+  return (
+    <ResponsiveContainer width="100%" height="100%">
+      <AreaChart data={gaussData.points} margin={{ top: 20, right: 30, left: 10, bottom: 20 }}>
+        <defs>
+          <linearGradient id="colorGauss" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="5%" stopColor="#8b5cf6" stopOpacity={0.4} />
+            <stop offset="95%" stopColor="#8b5cf6" stopOpacity={0} />
+          </linearGradient>
+        </defs>
+        <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={isDarkMode ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.05)'} />
+        <XAxis
+          dataKey="tickets"
+          type="number"
+          domain={['auto', 'auto']}
+          tick={{ fill: 'var(--text-secondary)', fontSize: 10 }}
+          axisLine={false}
+          tickLine={false}
+        />
+        <YAxis hide />
+        <Tooltip
+          contentStyle={{ background: isDarkMode ? '#0d1526' : '#fff', border: '1px solid var(--border-color)', borderRadius: 12 }}
+          formatter={() => [null, 'Frecuencia de Rendimiento']}
+          labelFormatter={(label) => `${label} Boletos`}
+        />
+        <Area
+          type="monotone"
+          dataKey="probability"
+          stroke="#8b5cf6"
+          strokeWidth={3}
+          fillOpacity={1}
+          fill="url(#colorGauss)"
+          animationDuration={1500}
+        />
+        <ReferenceLine
+          x={gaussData.mean}
+          stroke="#f43f5e"
+          strokeDasharray="3 3"
+          label={{ value: `Media: ${gaussData.mean}`, position: 'top', fill: '#f43f5e', fontSize: 11, fontWeight: 700 }}
+        />
+      </AreaChart>
+    </ResponsiveContainer>
+  );
+});
 
 /* ─── Main Component ────────────────────────────────────────────────────── */
 
@@ -204,146 +278,6 @@ const ViajesDashboard = () => {
   const [tablePage, setTablePage] = useState(1);
   const [exportingContactos, setExportingContactos] = useState(false);
   const itemsPerPage = 10;
-
-  // --- Estados y efectos de comparación mensual ---
-  const [compareMonth1, setCompareMonth1] = useState('');
-  const [compareMonth2, setCompareMonth2] = useState('');
-  const [compareStats1, setCompareStats1] = useState(null);
-  const [compareStats2, setCompareStats2] = useState(null);
-  const [compareDaily1, setCompareDaily1] = useState([]);
-  const [compareDaily2, setCompareDaily2] = useState([]);
-  const [compareDailyMetric, setCompareDailyMetric] = useState('ventas');
-  const [loadingCompare, setLoadingCompare] = useState(false);
-  const [compareError, setCompareError] = useState(null);
-
-  // Generación de la lista de los últimos 24 meses
-  const availableMonths = useMemo(() => {
-    const months = [];
-    const currentDate = new Date();
-    const startYear = 2024;
-    const endYear = currentDate.getFullYear();
-    const endMonth = currentDate.getMonth();
-
-    const monthNames = [
-      'Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio',
-      'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'
-    ];
-
-    for (let year = endYear; year >= startYear; year--) {
-      const startM = year === endYear ? endMonth : 11;
-      for (let m = startM; m >= 0; m--) {
-        months.push({
-          value: `${year}-${String(m + 1).padStart(2, '0')}`,
-          label: `${monthNames[m]} ${year}`
-        });
-      }
-    }
-    return months;
-  }, []);
-
-  // Inicializar selección por defecto (Mes 1: anterior, Mes 2: actual)
-  useEffect(() => {
-    if (availableMonths.length >= 2 && !compareMonth1 && !compareMonth2) {
-      setCompareMonth1(availableMonths[1].value);
-      setCompareMonth2(availableMonths[0].value);
-    }
-  }, [availableMonths, compareMonth1, compareMonth2]);
-
-  // Petición de datos de comparación al cambiar meses o filtros
-  useEffect(() => {
-    const fetchComparison = async () => {
-      if (!compareMonth1 || !compareMonth2) return;
-      setLoadingCompare(true);
-      setCompareError(null);
-
-      try {
-        const getMonthRange = (ym) => {
-          const [year, month] = ym.split('-').map(Number);
-          const start = `${year}-${String(month).padStart(2, '0')}-01`;
-          const lastDay = new Date(year, month, 0).getDate();
-          const end = `${year}-${String(month).padStart(2, '0')}-${String(lastDay).padStart(2, '0')}`;
-          return { start, end };
-        };
-
-        const range1 = getMonthRange(compareMonth1);
-        const range2 = getMonthRange(compareMonth2);
-
-        const commonParams = {};
-        const filterKeys = ['dia_semana', 'clasificacion', 'trayecto', 'n_bus', 'conductor', 'hora_salida', 'ruta'];
-        filterKeys.forEach(key => {
-          const val = filters[key];
-          if (val !== '' && val !== null && (!Array.isArray(val) || val.length > 0)) {
-            commonParams[key] = val;
-          }
-        });
-
-        const params1 = { ...commonParams, fecha_inicio: range1.start, fecha_fin: range1.end };
-        const params2 = { ...commonParams, fecha_inicio: range2.start, fecha_fin: range2.end };
-
-        const [stats1, stats2, daily1, daily2] = await Promise.all([
-          getViajesStatsSummary(params1),
-          getViajesStatsSummary(params2),
-          getViajesDailyPerformance(params1),
-          getViajesDailyPerformance(params2)
-        ]);
-
-        setCompareStats1(stats1);
-        setCompareStats2(stats2);
-        setCompareDaily1(daily1 || []);
-        setCompareDaily2(daily2 || []);
-      } catch (err) {
-        console.error('Error fetching comparison stats:', err);
-        setCompareError('Error al cargar datos de comparación');
-      } finally {
-        setLoadingCompare(false);
-      }
-    };
-
-    fetchComparison();
-  }, [
-    compareMonth1,
-    compareMonth2,
-    filters.dia_semana,
-    filters.clasificacion,
-    filters.trayecto,
-    filters.n_bus,
-    filters.conductor,
-    filters.hora_salida,
-    filters.ruta
-  ]);
-
-  // Comparativa acumulada de días de la semana
-  const dailyComparisonData = useMemo(() => {
-    if (!compareDaily1?.length || !compareDaily2?.length) return [];
-
-    const getLabelForValue = (val) => {
-      const found = availableMonths.find(m => m.value === val);
-      return found ? found.label : val;
-    };
-
-    const daysOrder = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
-    const map1 = new Map(compareDaily1.map(d => [d.dia_semana, d]));
-    const map2 = new Map(compareDaily2.map(d => [d.dia_semana, d]));
-
-    const month1Label = getLabelForValue(compareMonth1) || 'Mes A';
-    const month2Label = getLabelForValue(compareMonth2) || 'Mes B';
-
-    return daysOrder.map(day => {
-      const d1 = map1.get(day) || { venta_boleteria_avg: 0, venta_ruta_avg: 0, ocupacion_avg: 0, cantidad_viajes: 0 };
-      const d2 = map2.get(day) || { venta_boleteria_avg: 0, venta_ruta_avg: 0, ocupacion_avg: 0, cantidad_viajes: 0 };
-
-      const totalVenta1 = (d1.venta_boleteria_avg || 0) + (d1.venta_ruta_avg || 0);
-      const totalVenta2 = (d2.venta_boleteria_avg || 0) + (d2.venta_ruta_avg || 0);
-
-      return {
-        day,
-        [month1Label]: totalVenta1,
-        [month2Label]: totalVenta2,
-        [`${month1Label}_ocupacion`]: d1.ocupacion_avg || 0,
-        [`${month2Label}_ocupacion`]: d2.ocupacion_avg || 0,
-      };
-    });
-  }, [compareDaily1, compareDaily2, compareMonth1, compareMonth2, availableMonths]);
 
   // Local state for manual filters
   const [manualFilters, setManualFilters] = useState({
@@ -868,6 +802,7 @@ const ViajesDashboard = () => {
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.4 }}
         >
+          {/* ANALYTICS ROW 1 */}
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(450px, 1fr))', gap: '1.5rem', marginBottom: '1.5rem' }}>
             {/* PIE CHART: DISTRIBUCIÓN DINÁMICA */}
             <div style={CARD(isDarkMode)}>
@@ -932,10 +867,12 @@ const ViajesDashboard = () => {
                 </div>
                 <div>
                   <h3 style={{ color: 'var(--text-primary)', fontSize: '1.1rem', fontWeight: 800, margin: 0 }}>
-                    Boletos Vendidos por Ruta
+                    {filters.ruta.length === 0 && !filters.clasificacion ? 'Distribución de Boletos (Campana de Gauss)' : 'Boletos Vendidos por Ruta'}
                   </h3>
                   <p style={{ color: 'var(--text-secondary)', fontSize: '0.8rem', margin: 0 }}>
-                    Desglose de boletos según canal de venta
+                    {filters.ruta.length === 0 && !filters.clasificacion
+                      ? 'Análisis estadístico de densidad de ventas entre todas las rutas'
+                      : 'Desglose de boletos según canal de venta'}
                   </p>
                 </div>
               </div>
@@ -976,23 +913,17 @@ const ViajesDashboard = () => {
                   Ruta
                 </button>
               </div>
-              <div 
-                className="scroll-container"
-                style={{
-                  maxHeight: '400px',
-                  overflowY: 'auto',
-                  minWidth: 0,
-                  position: 'relative',
-                  paddingRight: '0.5rem',
-                  scrollbarWidth: 'thin',
-                  scrollbarColor: isDarkMode ? 'rgba(255, 255, 255, 0.2) rgba(0, 0, 0, 0.1)' : 'rgba(0, 0, 0, 0.15) rgba(0, 0, 0, 0.05)'
-                }}
-              >
-                <div style={{
-                  height: Math.max(320, routeAnalytics.length * 35),
-                  minWidth: 0
-                }}>
-                  {loadingCharts ? <Skeleton h="100%" /> : (
+              <div style={{
+                height: (filters.ruta.length === 0 && !filters.clasificacion) ? 220 : Math.max(320, routeAnalytics.length * 35),
+                minHeight: (filters.ruta.length === 0 && !filters.clasificacion) ? 220 : 320,
+                minWidth: 0,
+                position: 'relative',
+                transition: 'height 0.3s ease'
+              }}>
+                {loadingCharts ? <Skeleton h="100%" /> : (
+                  filters.ruta.length === 0 && !filters.clasificacion ? (
+                    <GaussDistributionChart data={routeAnalytics} metric={ticketMetric} isDarkMode={isDarkMode} />
+                  ) : (
                     <ResponsiveContainer width="100%" height="100%">
                       <BarChart
                         data={[...routeAnalytics].sort((a, b) => b[ticketMetric] - a[ticketMetric])}
@@ -1054,8 +985,8 @@ const ViajesDashboard = () => {
                         </Bar>
                       </BarChart>
                     </ResponsiveContainer>
-                  )}
-                </div>
+                  )
+                )}
               </div>
             </div>
           )}
@@ -1110,293 +1041,6 @@ const ViajesDashboard = () => {
                 </ResponsiveContainer>
               )}
             </div>
-          </div>
-
-          {/* COMPARATIVA MENSUAL */}
-          <div style={{ ...CARD(isDarkMode), marginBottom: '1.5rem', border: isDarkMode ? '1px solid rgba(59,130,246,0.15)' : '1px solid rgba(59,130,246,0.08)' }}>
-            {/* Header */}
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem', flexWrap: 'wrap', gap: '1rem' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-                <div style={{ width: 34, height: 34, borderRadius: '0.6rem', background: 'rgba(59,130,246,0.15)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                  <Activity size={18} style={{ color: '#3b82f6' }} />
-                </div>
-                <div>
-                  <h3 style={{ color: 'var(--text-primary)', fontSize: '1.1rem', fontWeight: 800, margin: 0 }}>Comparativa Mensual de Rendimiento</h3>
-                  <p style={{ color: 'var(--text-secondary)', fontSize: '0.8rem', margin: 0 }}>Compara estadísticas operativas detalladas entre dos meses seleccionados</p>
-                </div>
-              </div>
-
-              {/* Selectores */}
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
-                <div style={{ position: 'relative', minWidth: '150px' }}>
-                  <select
-                    value={compareMonth1}
-                    onChange={(e) => setCompareMonth1(e.target.value)}
-                    style={INPUT}
-                  >
-                    {availableMonths.map(m => (
-                      <option key={`m1-${m.value}`} value={m.value} disabled={m.value === compareMonth2}>{m.label}</option>
-                    ))}
-                  </select>
-                </div>
-                <span style={{ fontWeight: 800, color: 'var(--text-secondary)', fontSize: '0.9rem' }}>vs</span>
-                <div style={{ position: 'relative', minWidth: '150px' }}>
-                  <select
-                    value={compareMonth2}
-                    onChange={(e) => setCompareMonth2(e.target.value)}
-                    style={INPUT}
-                  >
-                    {availableMonths.map(m => (
-                      <option key={`m2-${m.value}`} value={m.value} disabled={m.value === compareMonth1}>{m.label}</option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-            </div>
-
-            {/* Aviso de Filtros Activos */}
-            {Object.keys(filters).some(key => {
-              const val = filters[key];
-              const isFiltered = val !== '' && val !== null && (!Array.isArray(val) || val.length > 0);
-              return isFiltered && ['dia_semana', 'clasificacion', 'trayecto', 'n_bus', 'conductor', 'hora_salida', 'ruta'].includes(key);
-            }) && (
-              <div style={{
-                background: isDarkMode ? 'rgba(59, 130, 246, 0.08)' : 'rgba(59, 130, 246, 0.05)',
-                border: '1px dashed rgba(59, 130, 246, 0.3)',
-                borderRadius: '0.75rem',
-                padding: '0.6rem 1rem',
-                marginBottom: '1.25rem',
-                fontSize: '0.8rem',
-                color: '#3b82f6',
-                display: 'flex',
-                alignItems: 'center',
-                gap: '0.5rem'
-              }}>
-                <Filter size={14} />
-                <span>La comparativa está aplicando los filtros de refinamiento seleccionados en el panel superior.</span>
-              </div>
-            )}
-
-            {/* Resultados de Comparación */}
-            {loadingCompare ? (
-              <div style={{ height: '200px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.5rem', color: 'var(--text-secondary)' }}>
-                <Loader2 size={24} style={{ animation: 'spin 1s linear infinite' }} />
-                <span>Consultando datos comparativos...</span>
-              </div>
-            ) : compareError ? (
-              <div style={{ padding: '2rem', textAlign: 'center', color: '#f43f5e', fontWeight: 600 }}>
-                ⚠️ {compareError}
-              </div>
-            ) : compareStats1 && compareStats2 ? (
-              <>
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '1.25rem' }}>
-                  {(() => {
-                    const getLabelForValue = (val) => {
-                      const found = availableMonths.find(m => m.value === val);
-                      return found ? found.label : val;
-                    };
-
-                    const renderMetricCompare = (title, IconComponent, val1, val2, type = 'number') => {
-                      const delta = val2 - val1;
-                      const percent = val1 > 0 ? (delta / val1) * 100 : (delta > 0 ? 100 : 0);
-
-                      const formatVal = (v) => {
-                        if (type === 'currency') {
-                          return v.toLocaleString('es-CL', { style: 'currency', currency: 'CLP', maximumFractionDigits: 0 });
-                        }
-                        if (type === 'percent') {
-                          return `${v.toFixed(1)}%`;
-                        }
-                        return v.toLocaleString();
-                      };
-
-                      const isPositive = delta > 0;
-                      const isNegative = delta < 0;
-
-                      // Cálculo de proporciones para la barra visual
-                      const totalVal = Math.abs(val1) + Math.abs(val2);
-                      const pct1 = totalVal > 0 ? (Math.abs(val1) / totalVal) * 100 : 50;
-                      const pct2 = totalVal > 0 ? (Math.abs(val2) / totalVal) * 100 : 50;
-
-                      return (
-                        <div style={{
-                          background: isDarkMode ? 'rgba(255, 255, 255, 0.02)' : '#f8fafc',
-                          border: `1px solid ${isDarkMode ? 'rgba(255,255,255,0.04)' : '#e2e8f0'}`,
-                          borderRadius: '1rem',
-                          padding: '1.25rem',
-                          display: 'flex',
-                          flexDirection: 'column',
-                          justifyContent: 'space-between',
-                          transition: 'all 0.2s ease',
-                        }}>
-                          <div>
-                            {/* Cabecera Métrica */}
-                            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.75rem' }}>
-                              <IconComponent size={16} style={{ color: '#3b82f6', opacity: 0.8 }} />
-                              <span style={{ color: 'var(--text-secondary)', fontSize: '0.8rem', fontWeight: 700 }}>{title}</span>
-                            </div>
-
-                            {/* Valores en paralelo */}
-                            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.5rem', marginBottom: '1rem' }}>
-                              <div>
-                                <span style={{ fontSize: '0.65rem', color: 'var(--text-secondary)', display: 'block', textTransform: 'uppercase', fontWeight: 700, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{getLabelForValue(compareMonth1)}</span>
-                                <span style={{ fontSize: '1.05rem', fontWeight: 700, color: 'var(--text-primary)' }}>{formatVal(val1)}</span>
-                              </div>
-                              <div style={{ borderLeft: `1px solid ${isDarkMode ? 'rgba(255,255,255,0.08)' : '#cbd5e1'}`, paddingLeft: '0.75rem' }}>
-                                <span style={{ fontSize: '0.65rem', color: 'var(--text-secondary)', display: 'block', textTransform: 'uppercase', fontWeight: 700, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{getLabelForValue(compareMonth2)}</span>
-                                <span style={{ fontSize: '1.05rem', fontWeight: 700, color: 'var(--text-primary)' }}>{formatVal(val2)}</span>
-                              </div>
-                            </div>
-                          </div>
-
-                          <div>
-                            {/* Barra de proporción */}
-                            <div style={{ height: 6, width: '100%', borderRadius: 3, background: isDarkMode ? 'rgba(255, 255, 255, 0.08)' : '#e2e8f0', display: 'flex', overflow: 'hidden', marginBottom: '0.75rem' }}>
-                              <div style={{ width: `${pct1}%`, background: '#3b82f6', transition: 'width 0.3s ease' }} title={`${getLabelForValue(compareMonth1)}: ${pct1.toFixed(0)}%`} />
-                              <div style={{ width: `${pct2}%`, background: '#10b981', transition: 'width 0.3s ease' }} title={`${getLabelForValue(compareMonth2)}: ${pct2.toFixed(0)}%`} />
-                            </div>
-
-                            {/* Delta Badge */}
-                            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                              <span style={{ fontSize: '0.7rem', color: 'var(--text-secondary)', fontWeight: 600 }}>Variación</span>
-                              <span style={{
-                                display: 'inline-flex',
-                                alignItems: 'center',
-                                gap: '0.2rem',
-                                fontSize: '0.75rem',
-                                fontWeight: 800,
-                                color: isPositive ? '#10b981' : isNegative ? '#f43f5e' : 'var(--text-secondary)',
-                                background: isPositive ? 'rgba(16,185,129,0.1)' : isNegative ? 'rgba(244,63,94,0.1)' : 'rgba(100,116,139,0.1)',
-                                padding: '0.25rem 0.5rem',
-                                borderRadius: '0.5rem'
-                              }}>
-                                {isPositive ? <TrendingUp size={12} /> : isNegative ? <TrendingDown size={12} /> : null}
-                                {isPositive ? '+' : ''}{formatVal(delta)} ({isPositive ? '+' : ''}{percent.toFixed(1)}%)
-                              </span>
-                            </div>
-                          </div>
-                        </div>
-                      );
-                    };
-
-                    return (
-                      <>
-                        {renderMetricCompare('Boletos Totales', Ticket, compareStats1.total_boletos || 0, compareStats2.total_boletos || 0, 'number')}
-                        {renderMetricCompare('Ventas Oficina', DollarSign, compareStats1.total_venta_boleteria || 0, compareStats2.total_venta_boleteria || 0, 'currency')}
-                        {renderMetricCompare('Ventas Ruta', Users, compareStats1.total_venta_ruta || 0, compareStats2.total_venta_ruta || 0, 'currency')}
-                        {renderMetricCompare('Ventas Totales', DollarSign, compareStats1.total_venta_general || 0, compareStats2.total_venta_general || 0, 'currency')}
-                        {renderMetricCompare('Ocupación Promedio', Activity, compareStats1.ocupacion_promedio_dia || 0, compareStats2.ocupacion_promedio_dia || 0, 'percent')}
-                        {renderMetricCompare('Cantidad de Viajes', MapPin, compareStats1.cantidad_viajes || 0, compareStats2.cantidad_viajes || 0, 'number')}
-                      </>
-                    );
-                  })()}
-                </div>
-
-                {/* Comparativa por Día de la Semana */}
-                {dailyComparisonData.length > 0 && (
-                  <div style={{ marginTop: '2.5rem', borderTop: isDarkMode ? '1px solid rgba(255,255,255,0.08)' : '1px solid #e2e8f0', paddingTop: '2rem' }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem', flexWrap: 'wrap', gap: '1rem' }}>
-                      <div>
-                        <h4 style={{ color: 'var(--text-primary)', fontSize: '0.95rem', fontWeight: 800, margin: 0 }}>Rendimiento Promedio por Día de la Semana</h4>
-                        <p style={{ color: 'var(--text-secondary)', fontSize: '0.75rem', margin: 0 }}>Comparación de rendimiento diario promedio (Ventas u Ocupación) entre ambos meses</p>
-                      </div>
-
-                      {/* Selector de Métrica */}
-                      <div style={{ display: 'flex', background: 'rgba(30, 41, 59, 0.5)', padding: '0.25rem', borderRadius: '0.75rem', border: '1px solid rgba(255,255,255,0.1)' }}>
-                        <button
-                          onClick={() => setCompareDailyMetric('ventas')}
-                          style={{
-                            padding: '0.4rem 1rem', borderRadius: '0.6rem', border: 'none', cursor: 'pointer',
-                            fontSize: '0.75rem', fontWeight: 700, transition: 'all 0.2s',
-                            background: compareDailyMetric === 'ventas' ? '#3b82f6' : 'transparent',
-                            color: compareDailyMetric === 'ventas' ? '#fff' : 'var(--text-secondary)'
-                          }}
-                        >
-                          Ventas
-                        </button>
-                        <button
-                          onClick={() => setCompareDailyMetric('ocupacion')}
-                          style={{
-                            padding: '0.4rem 1rem', borderRadius: '0.6rem', border: 'none', cursor: 'pointer',
-                            fontSize: '0.75rem', fontWeight: 700, transition: 'all 0.2s',
-                            background: compareDailyMetric === 'ocupacion' ? '#3b82f6' : 'transparent',
-                            color: compareDailyMetric === 'ocupacion' ? '#fff' : 'var(--text-secondary)'
-                          }}
-                        >
-                          Ocupación
-                        </button>
-                      </div>
-                    </div>
-
-                    <div style={{ height: 260, minWidth: 0, position: 'relative' }}>
-                      <ResponsiveContainer width="100%" height="100%">
-                        <BarChart data={dailyComparisonData} margin={{ bottom: 10 }}>
-                          <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={isDarkMode ? 'rgba(255,255,255,0.02)' : 'rgba(0,0,0,0.02)'} />
-                          <XAxis dataKey="day" axisLine={{ stroke: '#475569', strokeWidth: 1 }} tickLine={false} tick={{ fill: isDarkMode ? '#e2e8f0' : '#475569', fontSize: 11, fontWeight: 700 }} />
-                          <YAxis
-                            axisLine={{ stroke: '#475569', strokeWidth: 1 }}
-                            tickLine={false}
-                            tick={{ fill: isDarkMode ? '#94a3b8' : '#475569', fontSize: 10 }}
-                            tickFormatter={(v) => compareDailyMetric === 'ventas' ? v.toLocaleString('es-CL', { notation: 'compact', compactDisplay: 'short' }) : `${v}%`}
-                          />
-                          <Tooltip
-                            contentStyle={{ 
-                              background: isDarkMode ? 'rgba(15, 23, 42, 0.95)' : 'rgba(255, 255, 255, 0.95)', 
-                              backdropFilter: 'blur(12px)',
-                              border: isDarkMode ? '1px solid rgba(255,255,255,0.1)' : '1px solid rgba(0,0,0,0.1)', 
-                              borderRadius: 12,
-                              boxShadow: '0 10px 30px rgba(0,0,0,0.15)',
-                              fontSize: '0.85rem',
-                              color: isDarkMode ? '#f8fafc' : '#0f172a'
-                            }}
-                            labelStyle={{ fontWeight: 'bold', color: isDarkMode ? '#94a3b8' : '#475569' }}
-                            itemStyle={{ color: isDarkMode ? '#f8fafc' : '#0f172a' }}
-                            formatter={(value) => compareDailyMetric === 'ventas' ? value.toLocaleString('es-CL', { style: 'currency', currency: 'CLP', maximumFractionDigits: 0 }) : `${value.toFixed(1)}%`}
-                          />
-                          <Legend iconType="circle" wrapperStyle={{ fontSize: 11, color: 'var(--text-secondary)', paddingTop: 10 }} />
-                          <Bar
-                            name={(() => {
-                              const found = availableMonths.find(m => m.value === compareMonth1);
-                              return found ? found.label : compareMonth1;
-                            })()}
-                            dataKey={compareDailyMetric === 'ventas' ? (() => {
-                              const found = availableMonths.find(m => m.value === compareMonth1);
-                              return found ? found.label : compareMonth1;
-                            })() : `${(() => {
-                              const found = availableMonths.find(m => m.value === compareMonth1);
-                              return found ? found.label : compareMonth1;
-                            })()}_ocupacion`}
-                            fill="#3b82f6"
-                            radius={[6, 6, 0, 0]}
-                            barSize={18}
-                          />
-                          <Bar
-                            name={(() => {
-                              const found = availableMonths.find(m => m.value === compareMonth2);
-                              return found ? found.label : compareMonth2;
-                            })()}
-                            dataKey={compareDailyMetric === 'ventas' ? (() => {
-                              const found = availableMonths.find(m => m.value === compareMonth2);
-                              return found ? found.label : compareMonth2;
-                            })() : `${(() => {
-                              const found = availableMonths.find(m => m.value === compareMonth2);
-                              return found ? found.label : compareMonth2;
-                            })()}_ocupacion`}
-                            fill="#10b981"
-                            radius={[6, 6, 0, 0]}
-                            barSize={18}
-                          />
-                        </BarChart>
-                      </ResponsiveContainer>
-                    </div>
-                  </div>
-                )}
-              </>
-            ) : (
-              <div style={{ padding: '2rem', textAlign: 'center', color: 'var(--text-secondary)' }}>
-                No hay datos comparativos disponibles
-              </div>
-            )}
           </div>
         </motion.div>
       )}
@@ -1717,21 +1361,6 @@ const ViajesDashboard = () => {
         input[type="date"]::-webkit-calendar-picker-indicator {
           filter: ${isDarkMode ? 'invert(1)' : 'none'};
           cursor: pointer;
-        }
-        .scroll-container::-webkit-scrollbar {
-          width: 8px;
-        }
-        .scroll-container::-webkit-scrollbar-track {
-          background: ${isDarkMode ? 'rgba(0, 0, 0, 0.2)' : 'rgba(0, 0, 0, 0.05)'};
-          border-radius: 4px;
-        }
-        .scroll-container::-webkit-scrollbar-thumb {
-          background: ${isDarkMode ? 'rgba(255, 255, 255, 0.2)' : 'rgba(0, 0, 0, 0.2)'};
-          border-radius: 4px;
-          border: 1px solid transparent;
-        }
-        .scroll-container::-webkit-scrollbar-thumb:hover {
-          background: ${isDarkMode ? 'rgba(255, 255, 255, 0.35)' : 'rgba(0, 0, 0, 0.35)'};
         }
       `}</style>
     </div>
