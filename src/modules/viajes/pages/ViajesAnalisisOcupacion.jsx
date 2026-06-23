@@ -79,6 +79,8 @@ const ViajesAnalisisOcupacion = () => {
 
   const fechaInicioRef = useRef(null);
   const fechaFinRef = useRef(null);
+  const trayectoRef = useRef(null);
+  const rutaRef = useRef(null);
 
   const [isTrayectoOpen, setIsTrayectoOpen] = useState(false);
   const [isRutaOpen, setIsRutaOpen] = useState(false);
@@ -94,8 +96,35 @@ const ViajesAnalisisOcupacion = () => {
   });
 
   const [localSearch, setLocalSearch] = useState('');
+  const [trayectoSearch, setTrayectoSearch] = useState('');
+  const [rutaSearch, setRutaSearch] = useState('');
   const [showAll, setShowAll] = useState(false);
   const [alertsExpanded, setAlertsExpanded] = useState(false);
+
+  // Click Outside Hook to manage closing dropdowns
+  useEffect(() => {
+    const handleClickOutside = (event) => {
+      if (trayectoRef.current && !trayectoRef.current.contains(event.target)) {
+        setIsTrayectoOpen(false);
+      }
+      if (rutaRef.current && !rutaRef.current.contains(event.target)) {
+        setIsRutaOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+    };
+  }, []);
+
+  // Reset search state when dropdowns close
+  useEffect(() => {
+    if (!isTrayectoOpen) setTrayectoSearch('');
+  }, [isTrayectoOpen]);
+
+  useEffect(() => {
+    if (!isRutaOpen) setRutaSearch('');
+  }, [isRutaOpen]);
 
   const ocupacionPromedioPowerBI = useMemo(() => {
     const valores = viajes
@@ -425,8 +454,8 @@ const ViajesAnalisisOcupacion = () => {
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 max-w-xl">
             {/* TRAYECTO (ORIGEN - DESTINO) */}
             <div
-              style={{ position: 'relative', zIndex: isTrayectoOpen ? 80 : 2, cursor: 'pointer' }}
-              onClick={() => setIsTrayectoOpen(!isTrayectoOpen)}
+              ref={trayectoRef}
+              style={{ position: 'relative', zIndex: isTrayectoOpen ? 80 : 2 }}
             >
               <label style={{ color: 'var(--text-secondary)', fontSize: '0.65rem', fontWeight: 800, textTransform: 'uppercase', marginBottom: '0.35rem', display: 'block', cursor: 'pointer' }}>Trayecto</label>
               <button
@@ -434,7 +463,6 @@ const ViajesAnalisisOcupacion = () => {
                   e.stopPropagation();
                   setIsTrayectoOpen(!isTrayectoOpen);
                 }}
-                onBlur={() => setTimeout(() => setIsTrayectoOpen(false), 200)}
                 style={{ ...INPUT_STYLE(isDarkMode), padding: '0.45rem 0.75rem', fontSize: '0.8rem', textAlign: 'left', display: 'flex', justifyContent: 'space-between', alignItems: 'center', cursor: 'pointer' }}
               >
                 <span className="truncate">{manualFilters.trayecto.length === 0 ? 'Todos' : `${manualFilters.trayecto.length} sel.`}</span>
@@ -453,13 +481,25 @@ const ViajesAnalisisOcupacion = () => {
                       <button onClick={() => handleSelectAllManual('trayecto', true)} style={{ flex: 1, padding: '0.35rem', fontSize: '0.7rem', background: 'rgba(59,130,246,0.1)', color: '#3b82f6', border: 'none', borderRadius: '0.4rem', cursor: 'pointer' }}>Todos</button>
                       <button onClick={() => handleSelectAllManual('trayecto', false)} style={{ flex: 1, padding: '0.35rem', fontSize: '0.7rem', background: 'rgba(0,0,0,0.05)', color: 'var(--text-secondary)', border: 'none', borderRadius: '0.4rem', cursor: 'pointer' }}>Limpiar</button>
                     </div>
+                    {/* BUSCADOR DE TRAYECTO */}
+                    <input
+                      type="text"
+                      placeholder="Buscar trayecto..."
+                      value={trayectoSearch}
+                      onChange={(e) => setTrayectoSearch(e.target.value)}
+                      onClick={(e) => e.stopPropagation()}
+                      className="w-full bg-[var(--bg-secondary)] border border-[var(--border-color)] rounded-lg py-1.5 px-2.5 text-xs text-[var(--text-primary)] outline-none focus:border-blue-500 mb-2"
+                      style={{ background: isDarkMode ? 'rgba(15, 23, 42, 0.3)' : '#f8fafc' }}
+                    />
                     <div className="max-h-48 overflow-y-auto space-y-1">
-                      {(catalogs.trayectos || []).map(t => (
-                        <label key={t} className="flex items-center gap-2 p-1 text-xs font-medium text-[var(--text-primary)] cursor-pointer hover:bg-[var(--bg-secondary)] rounded-md transition select-none">
-                          <input type="checkbox" checked={manualFilters.trayecto.includes(t)} onChange={() => toggleManualFilter('trayecto', t)} className="w-3.5 h-3.5 text-blue-500 rounded border-[var(--border-color)] focus:ring-0 cursor-pointer" />
-                          <span className="truncate">{t}</span>
-                        </label>
-                      ))}
+                      {(catalogs.trayectos || [])
+                        .filter(t => t.toLowerCase().includes(trayectoSearch.toLowerCase()))
+                        .map(t => (
+                          <label key={t} className="flex items-center gap-2 p-1 text-xs font-medium text-[var(--text-primary)] cursor-pointer hover:bg-[var(--bg-secondary)] rounded-md transition select-none">
+                            <input type="checkbox" checked={manualFilters.trayecto.includes(t)} onChange={() => toggleManualFilter('trayecto', t)} className="w-3.5 h-3.5 text-blue-500 rounded border-[var(--border-color)] focus:ring-0 cursor-pointer" />
+                            <span className="truncate">{t}</span>
+                          </label>
+                        ))}
                     </div>
                   </motion.div>
                 )}
@@ -468,8 +508,8 @@ const ViajesAnalisisOcupacion = () => {
 
             {/* RUTA (NOMBRE DEL SERVICIO) */}
             <div
-              style={{ position: 'relative', zIndex: isRutaOpen ? 80 : 2, cursor: 'pointer' }}
-              onClick={() => setIsRutaOpen(!isRutaOpen)}
+              ref={rutaRef}
+              style={{ position: 'relative', zIndex: isRutaOpen ? 80 : 2 }}
             >
               <label style={{ color: 'var(--text-secondary)', fontSize: '0.65rem', fontWeight: 800, textTransform: 'uppercase', marginBottom: '0.35rem', display: 'block', cursor: 'pointer' }}>Ruta</label>
               <button
@@ -477,7 +517,6 @@ const ViajesAnalisisOcupacion = () => {
                   e.stopPropagation();
                   setIsRutaOpen(!isRutaOpen);
                 }}
-                onBlur={() => setTimeout(() => setIsRutaOpen(false), 200)}
                 style={{ ...INPUT_STYLE(isDarkMode), padding: '0.45rem 0.75rem', fontSize: '0.8rem', textAlign: 'left', display: 'flex', justifyContent: 'space-between', alignItems: 'center', cursor: 'pointer' }}
               >
                 <span className="truncate">{manualFilters.ruta.length === 0 ? 'Todas' : `${manualFilters.ruta.length} sel.`}</span>
@@ -496,13 +535,25 @@ const ViajesAnalisisOcupacion = () => {
                       <button onClick={() => handleSelectAllManual('ruta', true)} style={{ flex: 1, padding: '0.35rem', fontSize: '0.7rem', background: 'rgba(59,130,246,0.1)', color: '#3b82f6', border: 'none', borderRadius: '0.4rem', cursor: 'pointer' }}>Todos</button>
                       <button onClick={() => handleSelectAllManual('ruta', false)} style={{ flex: 1, padding: '0.35rem', fontSize: '0.7rem', background: 'rgba(0,0,0,0.05)', color: 'var(--text-secondary)', border: 'none', borderRadius: '0.4rem', cursor: 'pointer' }}>Limpiar</button>
                     </div>
+                    {/* BUSCADOR DE RUTA */}
+                    <input
+                      type="text"
+                      placeholder="Buscar ruta..."
+                      value={rutaSearch}
+                      onChange={(e) => setRutaSearch(e.target.value)}
+                      onClick={(e) => e.stopPropagation()}
+                      className="w-full bg-[var(--bg-secondary)] border border-[var(--border-color)] rounded-lg py-1.5 px-2.5 text-xs text-[var(--text-primary)] outline-none focus:border-blue-500 mb-2"
+                      style={{ background: isDarkMode ? 'rgba(15, 23, 42, 0.3)' : '#f8fafc' }}
+                    />
                     <div className="max-h-48 overflow-y-auto space-y-1">
-                      {(catalogs.rutas || []).map(r => (
-                        <label key={r} className="flex items-center gap-2 p-1 text-xs font-medium text-[var(--text-primary)] cursor-pointer hover:bg-[var(--bg-secondary)] rounded-md transition select-none">
-                          <input type="checkbox" checked={manualFilters.ruta.includes(r)} onChange={() => toggleManualFilter('ruta', r)} className="w-3.5 h-3.5 text-blue-500 rounded border-[var(--border-color)] focus:ring-0 cursor-pointer" />
-                          <span className="truncate">{r}</span>
-                        </label>
-                      ))}
+                      {(catalogs.rutas || [])
+                        .filter(r => r.toLowerCase().includes(rutaSearch.toLowerCase()))
+                        .map(r => (
+                          <label key={r} className="flex items-center gap-2 p-1 text-xs font-medium text-[var(--text-primary)] cursor-pointer hover:bg-[var(--bg-secondary)] rounded-md transition select-none">
+                            <input type="checkbox" checked={manualFilters.ruta.includes(r)} onChange={() => toggleManualFilter('ruta', r)} className="w-3.5 h-3.5 text-blue-500 rounded border-[var(--border-color)] focus:ring-0 cursor-pointer" />
+                            <span className="truncate">{r}</span>
+                          </label>
+                        ))}
                     </div>
                   </motion.div>
                 )}
