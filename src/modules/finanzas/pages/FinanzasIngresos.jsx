@@ -9,10 +9,9 @@ import {
 } from 'recharts';
 import { useNavigate } from 'react-router-dom';
 import { useTheme } from '../../../context/ThemeContext';
-import { getViajes, getViajesStatsSummary, getViajesEspecialesBlancoStatsSummary, getViajesEspecialesBlanco } from '../../viajes/services/viajesService';
 import { getBanosByDate } from '../../custodia/services/banoService';
 import { getEncomiendasByDate, getEncargosByDate } from '../../custodia/services/custodiaService';
-import { getOtros, getEmpresas } from '../services/finanzasService';
+import { getEmpresas, getCajasRaw } from '../services/finanzasService';
 import { getLastWeekDateRange } from '../../../utils/dateRanges';
 import PageTitle from '../../../components/ui/PageTitle';
 
@@ -78,18 +77,17 @@ const FinanzasIngresos = () => {
   const [selectedMonth, setSelectedMonth] = useState('');
 
   // Data state
-  const [pasajesStats, setPasajesStats] = useState(null);
-  const [viajesList, setViajesList] = useState([]);
+  const [cajasList, setCajasList] = useState([]);
   const [banosList, setBanosList] = useState([]);
   const [custodiaList, setCustodiaList] = useState([]);
   const [encargosList, setEncargosList] = useState([]);
-  const [especialesBlancoStats, setEspecialesBlancoStats] = useState(null);
-  const [especialesBlancoList, setEspecialesBlancoList] = useState([]);
-  const [otrosList, setOtrosList] = useState([]);
 
   const [searchTerm, setSearchTerm] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
   const itemsPerPage = 10;
+
+  const [cajaSearchTerm, setCajaSearchTerm] = useState('');
+  const [cajaCurrentPage, setCajaCurrentPage] = useState(1);
 
   const handleYearChange = (year) => {
     setSelectedYear(year);
@@ -150,35 +148,24 @@ const FinanzasIngresos = () => {
 
     setLoading(true);
     try {
-      // Parallel fetch for journeys, bath and custody data
-      const [viajesStatsRes, viajesRes, banosRes, custodiaRes, encargosRes, especialesStatsRes, especialesListRes, otrosRes] = await Promise.all([
-        getViajesStatsSummary({ fecha_inicio: fechaInicio, fecha_fin: fechaFin }),
-        getViajes({ fecha_inicio: fechaInicio, fecha_fin: fechaFin, limit: 10000 }),
-        getBanosByDate(fechaInicio, fechaFin),
-        getEncomiendasByDate(fechaInicio, fechaFin),
-        getEncargosByDate(fechaInicio, fechaFin).catch(() => []),
-        getViajesEspecialesBlancoStatsSummary({ fecha_inicio: fechaInicio, fecha_fin: fechaFin }),
-        getViajesEspecialesBlanco({ fecha_inicio: fechaInicio, fecha_fin: fechaFin }),
-        getOtros().catch(() => [])
+      // Parallel fetch for boxes, bath and custody data
+      const [cajasRes, banosRes, custodiaRes, encargosRes] = await Promise.all([
+        getCajasRaw(fechaInicio, fechaFin).catch(() => []),
+        getBanosByDate(fechaInicio, fechaFin).catch(() => []),
+        getEncomiendasByDate(fechaInicio, fechaFin).catch(() => []),
+        getEncargosByDate(fechaInicio, fechaFin).catch(() => [])
       ]);
 
-      setPasajesStats(viajesStatsRes);
-      setViajesList(viajesRes.data || []);
+      setCajasList(cajasRes || []);
       setBanosList(banosRes || []);
       setCustodiaList(custodiaRes || []);
       setEncargosList(encargosRes || []);
-      setEspecialesBlancoStats(especialesStatsRes);
-      setEspecialesBlancoList(especialesListRes || []);
-      setOtrosList(otrosRes || []);
     } catch (error) {
-      setPasajesStats(null);
-      setViajesList([]);
+      console.error('Error fetching income data:', error);
+      setCajasList([]);
       setBanosList([]);
       setCustodiaList([]);
       setEncargosList([]);
-      setEspecialesBlancoStats(null);
-      setEspecialesBlancoList([]);
-      setOtrosList([]);
     } finally {
       setLoading(false);
     }
@@ -205,6 +192,24 @@ const FinanzasIngresos = () => {
 
   const formatCurrency = (val) => {
     return new Intl.NumberFormat('es-CL', { style: 'currency', currency: 'CLP' }).format(val);
+  };
+  const formatDateTime = (dateStr) => {
+    if (!dateStr) return 'N/A';
+    try {
+      const date = new Date(dateStr);
+      if (isNaN(date.getTime())) return dateStr;
+      
+      const day = String(date.getDate()).padStart(2, '0');
+      const month = String(date.getMonth() + 1).padStart(2, '0');
+      const year = date.getFullYear();
+      
+      const hours = String(date.getHours()).padStart(2, '0');
+      const minutes = String(date.getMinutes()).padStart(2, '0');
+      
+      return `${day}/${month}/${year} ${hours}:${minutes}`;
+    } catch (e) {
+      return dateStr;
+    }
   };
   const getEncargoDate = (record) => {
     const direct = record.fecha || record.fecha_envio || record.fecha_ingreso || record.fecha_recepcion || record.fecha_entrega || record.fecha_registro || record.fecha_creacion || record.created_at || record.cargado_en;
@@ -242,34 +247,15 @@ const FinanzasIngresos = () => {
     // Filter company if selected
     const matchesEmpresa = (record) => {
       if (!selectedEmpresa) return true;
-      const emp = record.empresa_nombre || record.empresa?.nombre || '';
+      const emp = record.empresa_nombre || record.empresa?.nombre || record.empresa || '';
+      if (!emp) return true; // If no company is associated, don't filter it out
       return emp.includes(selectedEmpresa);
     };
 
-    // Pasajes (viajes)
-    const filteredViajes = viajesList.filter(v => matchesYearMonth(v.fecha_salida) && matchesEmpresa(v));
-    const viajesBoleteria = filteredViajes.reduce((acc, v) => {
-      const val = parseFloat(String(v.venta).replace(/[^0-9.-]/g, '')) || 0;
-      const valRuta = parseFloat(String(v.ven_ruta).replace(/[^0-9.-]/g, '')) || 0;
-      return acc + (val - valRuta);
-    }, 0);
-    const viajesRuta = filteredViajes.reduce((acc, v) => {
-      const valRuta = parseFloat(String(v.ven_ruta).replace(/[^0-9.-]/g, '')) || 0;
-      return acc + valRuta;
-    }, 0);
-    const pasajesRev = viajesBoleteria + viajesRuta;
-
-    // Especiales
-    const filteredEspeciales = especialesBlancoList.filter(v => matchesYearMonth(v.fecha_salida) && matchesEmpresa(v));
-    const especialesRev = filteredEspeciales.reduce((acc, v) => {
-      const val = parseFloat(String(v.venta).replace(/[^0-9.-]/g, '')) || 0;
-      return acc + val;
-    }, 0);
-    const especialesCount = filteredEspeciales.length;
-    const especialesBoletos = filteredEspeciales.reduce((acc, v) => {
-      const val = parseFloat(String(v.boletos).replace(/[^0-9.-]/g, '')) || 0;
-      return acc + val;
-    }, 0);
+    // Cajas
+    const filteredCajas = cajasList.filter(c => matchesYearMonth(c.fechafin) && matchesEmpresa(c));
+    const cajasRev = filteredCajas.reduce((acc, c) => acc + (Number(c.total) || 0), 0);
+    const cajasCount = filteredCajas.length;
 
     // Baños
     const filteredBanos = banosList.filter(b => matchesYearMonth(b.fecha) && matchesEmpresa(b));
@@ -281,49 +267,25 @@ const FinanzasIngresos = () => {
     const custodiaRev = filteredCustodia.reduce((acc, c) => acc + (Number(c.total) || 0), 0);
     const custodiaCount = filteredCustodia.reduce((acc, cur) => acc + (Number(cur.cantidad) || 1), 0);
 
-    // Encargos / encomiendas
+    // Encargos / encomiendas (Encomiendas)
     const filteredEncargos = encargosList.filter(e => matchesYearMonth(getEncargoDate(e)) && matchesEmpresa(e));
     const encargosRev = filteredEncargos.reduce((acc, e) => acc + getEncargoAmount(e), 0);
     const encargosCount = filteredEncargos.length;
 
-    // Otros (already filtered by date range earlier)
-    const filteredOtros = otrosList.filter(o => {
-      if (!o.fecha) return false;
-      const f = o.fecha.split('T')[0];
-      return f >= fechaInicio && f <= fechaFin && matchesEmpresa(o);
-    });
-    const otrosRev = filteredOtros.reduce((acc, cur) => {
-      const amount = parseFloat(cur.debito) > 0 ? parseFloat(cur.debito) : parseFloat(cur.credito);
-      return acc + amount;
-    }, 0);
-
-    const combined = pasajesRev + especialesRev + banosRev + custodiaRev + encargosRev + otrosRev;
-
-    // Total boletos from viajes
-    const viajesBoletos = filteredViajes.reduce((acc, v) => {
-      const b = parseFloat(String(v.boletos).replace(/[^0-9.-]/g, '')) || 0;
-      return acc + b;
-    }, 0);
+    const combined = cajasRev + banosRev + custodiaRev + encargosRev;
 
     return {
-      pasajes: pasajesRev,
-      pasajesBoleteria: viajesBoleteria,
-      pasajesRuta: viajesRuta,
-      especiales: especialesRev,
-      especialesCount,
+      cajas: cajasRev,
+      cajasCount,
       banos: banosRev,
+      banosCount,
       custodia: custodiaRev,
+      custodiaCount,
       encargos: encargosRev,
-      otros: otrosRev,
-      total: combined,
-      boletosCount: viajesBoletos + especialesBoletos,
-      banosCount: banosCount,
-      custodiaCount: custodiaCount,
       encargosCount,
-      otrosCount: filteredOtros.length,
-      viajesCount: filteredViajes.length + filteredEspeciales.length
+      total: combined
     };
-  }, [viajesList, especialesBlancoList, banosList, custodiaList, encargosList, otrosList, selectedYear, selectedMonth, selectedEmpresa, fechaInicio, fechaFin]);
+  }, [cajasList, banosList, custodiaList, encargosList, selectedYear, selectedMonth, selectedEmpresa]);
 
   // Daily chronological aggregation for trends and Consolidated Table
   const dailyData = useMemo(() => {
@@ -334,7 +296,8 @@ const FinanzasIngresos = () => {
     // Helper to match company
     const matchesEmpresa = (record) => {
       if (!selectedEmpresa) return true;
-      const emp = record.empresa_nombre || record.empresa?.nombre || '';
+      const emp = record.empresa_nombre || record.empresa?.nombre || record.empresa || '';
+      if (!emp) return true;
       return emp.includes(selectedEmpresa);
     };
 
@@ -346,48 +309,25 @@ const FinanzasIngresos = () => {
       map[dateStr] = {
         date: dateStr,
         displayDate: `${d}/${m}/${y}`,
-        pasajes: 0,
-        especiales: 0,
+        cajas: 0,
         banos: 0,
         custodia: 0,
         encargos: 0,
-        otros: 0,
         total: 0
       };
       current.setDate(current.getDate() + 1);
     }
 
-    // 2. Add Pasajes (Viajes) Daily Sales
-    viajesList.forEach(v => {
-      if (!matchesEmpresa(v)) return;
-      const dateStr = v.fecha_salida;
-      if (map[dateStr]) {
-        const cleanVal = (val) => {
-          if (!val) return 0;
-          if (typeof val === 'number') return val;
-          return parseFloat(String(val).replace(/[^0-9.-]/g, '')) || 0;
-        };
-        const totalVenta = cleanVal(v.venta);
-        map[dateStr].pasajes += totalVenta;
+    // 2. Add Cajas Daily Sales
+    cajasList.forEach(c => {
+      if (!matchesEmpresa(c)) return;
+      const dateStr = c.fechafin ? c.fechafin.split('T')[0] : null;
+      if (dateStr && map[dateStr]) {
+        map[dateStr].cajas += (Number(c.total) || 0);
       }
     });
 
-    // 3. Add Especiales / Blanco Daily Sales
-    especialesBlancoList.forEach(v => {
-      if (!matchesEmpresa(v)) return;
-      const dateStr = v.fecha_salida;
-      if (map[dateStr]) {
-        const cleanVal = (val) => {
-          if (!val) return 0;
-          if (typeof val === 'number') return val;
-          return parseFloat(String(val).replace(/[^0-9.-]/g, '')) || 0;
-        };
-        const totalVenta = cleanVal(v.venta);
-        map[dateStr].especiales += totalVenta;
-      }
-    });
-
-    // 4. Add Baños Daily Sales
+    // 3. Add Baños Daily Sales
     banosList.forEach(b => {
       if (!matchesEmpresa(b)) return;
       const dateStr = b.fecha ? b.fecha.split('T')[0] : null;
@@ -396,7 +336,7 @@ const FinanzasIngresos = () => {
       }
     });
 
-    // 5. Add Custodia Daily Sales
+    // 4. Add Custodia Daily Sales
     custodiaList.forEach(e => {
       if (!matchesEmpresa(e)) return;
       const dateStr = e.fecha ? e.fecha.split('T')[0].split(' ')[0] : null;
@@ -405,7 +345,7 @@ const FinanzasIngresos = () => {
       }
     });
 
-    // 6. Add Encargos Daily Sales
+    // 5. Add Encargos Daily Sales
     encargosList.forEach(e => {
       if (!matchesEmpresa(e)) return;
       const dateStr = getEncargoDate(e);
@@ -414,23 +354,12 @@ const FinanzasIngresos = () => {
       }
     });
 
-    // 7. Add Otros Daily Sales
-    otrosList.forEach(o => {
-      if (!matchesEmpresa(o)) return;
-      if (!o.fecha) return;
-      const dateStr = o.fecha.split('T')[0];
-      if (map[dateStr]) {
-        const amount = parseFloat(o.debito) > 0 ? parseFloat(o.debito) : parseFloat(o.credito);
-        map[dateStr].otros += amount;
-      }
-    });
-
-    // 8. Calculate combined daily total
+    // 6. Calculate combined daily total
     return Object.values(map).map(day => {
-      day.total = day.pasajes + day.especiales + day.banos + day.custodia + day.encargos + day.otros;
+      day.total = day.cajas + day.banos + day.custodia + day.encargos;
       return day;
     }).sort((a, b) => b.date.localeCompare(a.date)); // Sort descending for table view
-  }, [viajesList, especialesBlancoList, banosList, custodiaList, encargosList, otrosList, fechaInicio, fechaFin, selectedEmpresa]);
+  }, [cajasList, banosList, custodiaList, encargosList, fechaInicio, fechaFin, selectedEmpresa]);
 
   const filteredDailyData = useMemo(() => {
     return dailyData.filter(d => {
@@ -448,12 +377,10 @@ const FinanzasIngresos = () => {
   }, [filteredDailyData]);
 
   const pieChartData = useMemo(() => [
-    { name: 'Pasajes Línea', value: totals.pasajes, color: '#60a5fa' },
-    { name: 'Especiales / Blanco', value: totals.especiales, color: '#a78bfa' },
+    { name: 'Cajas', value: totals.cajas, color: '#60a5fa' },
     { name: 'Baños', value: totals.banos, color: '#34d399' },
     { name: 'Custodia', value: totals.custodia, color: '#fbbf24' },
-    { name: 'Encargos', value: totals.encargos, color: '#2dd4bf' },
-    { name: 'Otros Ingresos', value: totals.otros, color: '#f472b6' }
+    { name: 'Encomienda', value: totals.encargos, color: '#2dd4bf' }
   ].filter(d => d.value > 0), [totals]);
 
   // Pagination helper
@@ -464,13 +391,61 @@ const FinanzasIngresos = () => {
 
   const totalPages = Math.ceil(filteredDailyData.length / itemsPerPage);
 
+  // Cajas details filter and pagination
+  const filteredCajasList = useMemo(() => {
+    // Helper to filter by year/month
+    const matchesYearMonth = (dateStr) => {
+      if (!dateStr) return false;
+      const cleanDate = dateStr.split('T')[0].split(' ')[0];
+      const parts = cleanDate.split('-');
+      if (parts.length < 2) return false;
+      const y = parts[0];
+      const m = parts[1];
+      const yearMatch = !selectedYear || y === selectedYear;
+      const monthMatch = !selectedMonth || m === selectedMonth;
+      return yearMatch && monthMatch;
+    };
+
+    // Filter company if selected
+    const matchesEmpresa = (record) => {
+      if (!selectedEmpresa) return true;
+      const emp = record.empresa_nombre || record.empresa?.nombre || record.empresa || '';
+      if (!emp) return true;
+      return emp.includes(selectedEmpresa);
+    };
+
+    return cajasList.filter(c => {
+      const matchesDate = matchesYearMonth(c.fechafin);
+      const matchesEmp = matchesEmpresa(c);
+      
+      if (!matchesDate || !matchesEmp) return false;
+      
+      if (!cajaSearchTerm) return true;
+      
+      const term = cajaSearchTerm.toLowerCase();
+      const name = (c.nombre || '').toLowerCase();
+      const agency = (c.nombreagencia || '').toLowerCase();
+      const id = String(c.idcaja || '');
+      const idGlobal = (c.idcajaglobal || '').toLowerCase();
+      
+      return name.includes(term) || agency.includes(term) || id.includes(term) || idGlobal.includes(term);
+    });
+  }, [cajasList, cajaSearchTerm, selectedYear, selectedMonth, selectedEmpresa]);
+
+  const cajaItemsPerPage = 10;
+  const paginatedCajasList = useMemo(() => {
+    const startIdx = (cajaCurrentPage - 1) * cajaItemsPerPage;
+    return filteredCajasList.slice(startIdx, startIdx + cajaItemsPerPage);
+  }, [filteredCajasList, cajaCurrentPage]);
+
+  const cajaTotalPages = Math.ceil(filteredCajasList.length / cajaItemsPerPage);
+
   const handleExportCSV = () => {
     if (dailyData.length === 0) return;
-    const headers = ['Fecha', 'Ingresos Pasajes Línea', 'Ingresos Especiales y Blanco', 'Ingresos Baños', 'Ingresos Custodia', 'Total Diario'];
+    const headers = ['Fecha', 'Ingresos Cajas', 'Ingresos Baños', 'Ingresos Custodia', 'Ingresos Encomiendas', 'Total Diario'];
     const rows = dailyData.map(d => [
       d.displayDate,
-      d.pasajes,
-      d.especiales,
+      d.cajas,
       d.banos,
       d.custodia,
       d.encargos,
@@ -504,7 +479,7 @@ const FinanzasIngresos = () => {
     >
       {/* HEADER */}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '1.75rem' }}>
-        <PageTitle icon={Coins} title="Módulo de Ingresos" subtitle="Visualización consolidada de ingresos de pasajes (viajes), baños y custodia." color="#10b981" />
+        <PageTitle icon={Coins} title="Módulo de Ingresos" subtitle="Visualización consolidada de ingresos de cajas, baños, custodia y encomiendas." color="#10b981" />
         <div style={{ display: 'flex', gap: '0.75rem', marginTop: '0.25rem' }}>
           <button
             onClick={handleExportCSV}
@@ -620,30 +595,22 @@ const FinanzasIngresos = () => {
       </div>
 
       {/* STAT CARDS */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4 mb-6">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4 mb-6">
         <StatCard
           icon={Coins}
           label="Total Ingresos Consolidados"
           value={formatCurrency(totals.total)}
           color="#60a5fa"
           loading={loading}
-          subText={`Pasajes + Especiales + Baños + Custodia + Otros`}
+          subText="Cajas + Baños + Custodia + Encomiendas"
         />
         <StatCard
           icon={TrendingUp}
-          label="Ingresos Pasajes (Línea)"
-          value={formatCurrency(totals.pasajes)}
+          label="Ingresos Cajas"
+          value={formatCurrency(totals.cajas)}
           color="#60a5fa"
           loading={loading}
-          subText={`Oficina: ${formatCurrency(totals.pasajesBoleteria)} | Ruta: ${formatCurrency(totals.pasajesRuta)}`}
-        />
-        <StatCard
-          icon={ArrowUpRight}
-          label="Ingresos Especiales y Blanco"
-          value={formatCurrency(totals.especiales)}
-          color="#a78bfa"
-          loading={loading}
-          subText={`${totals.especialesCount} viajes registrados`}
+          subText={`${totals.cajasCount.toLocaleString()} cajas registradas`}
         />
         <StatCard
           icon={Users}
@@ -663,19 +630,11 @@ const FinanzasIngresos = () => {
         />
         <StatCard
           icon={Package}
-          label="Ingresos Encargos"
+          label="Ingresos Encomiendas"
           value={formatCurrency(totals.encargos)}
           color="#2dd4bf"
           loading={loading}
           subText={`${totals.encargosCount.toLocaleString()} encomiendas registradas`}
-        />
-        <StatCard
-          icon={Coins}
-          label="Otros Ingresos (Defontana)"
-          value={formatCurrency(totals.otros)}
-          color="#f472b6"
-          loading={loading}
-          subText={`${totals.otrosCount.toLocaleString()} movimientos registrados`}
         />
       </div>
 
@@ -702,13 +661,9 @@ const FinanzasIngresos = () => {
               <ResponsiveContainer width="100%" height="100%">
                 <AreaChart data={chartTrendData}>
                   <defs>
-                    <linearGradient id="colorPasajes" x1="0" y1="0" x2="0" y2="1">
+                    <linearGradient id="colorCajas" x1="0" y1="0" x2="0" y2="1">
                       <stop offset="5%" stopColor="#60a5fa" stopOpacity={0.2} />
                       <stop offset="95%" stopColor="#60a5fa" stopOpacity={0} />
-                    </linearGradient>
-                    <linearGradient id="colorEspeciales" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor="#a78bfa" stopOpacity={0.2} />
-                      <stop offset="95%" stopColor="#a78bfa" stopOpacity={0} />
                     </linearGradient>
                     <linearGradient id="colorBanos" x1="0" y1="0" x2="0" y2="1">
                       <stop offset="5%" stopColor="#34d399" stopOpacity={0.2} />
@@ -721,10 +676,6 @@ const FinanzasIngresos = () => {
                     <linearGradient id="colorEncargos" x1="0" y1="0" x2="0" y2="1">
                       <stop offset="5%" stopColor="#2dd4bf" stopOpacity={0.2} />
                       <stop offset="95%" stopColor="#2dd4bf" stopOpacity={0} />
-                    </linearGradient>
-                    <linearGradient id="colorOtros" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor="#f472b6" stopOpacity={0.2} />
-                      <stop offset="95%" stopColor="#f472b6" stopOpacity={0} />
                     </linearGradient>
                   </defs>
                   <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={isDarkMode ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.05)'} />
@@ -742,12 +693,10 @@ const FinanzasIngresos = () => {
                     formatter={(value) => formatCurrency(value)}
                   />
                   <Legend iconType="circle" wrapperStyle={{ fontSize: 12 }} />
-                  <Area type="monotone" dataKey="pasajes" name="Pasajes Línea" stroke="#60a5fa" strokeWidth={2} fillOpacity={1} fill="url(#colorPasajes)" />
-                  <Area type="monotone" dataKey="especiales" name="Especiales / Blanco" stroke="#a78bfa" strokeWidth={2} fillOpacity={1} fill="url(#colorEspeciales)" />
+                  <Area type="monotone" dataKey="cajas" name="Cajas" stroke="#60a5fa" strokeWidth={2} fillOpacity={1} fill="url(#colorCajas)" />
                   <Area type="monotone" dataKey="banos" name="Baños" stroke="#34d399" strokeWidth={2} fillOpacity={1} fill="url(#colorBanos)" />
                   <Area type="monotone" dataKey="custodia" name="Custodia" stroke="#fbbf24" strokeWidth={2} fillOpacity={1} fill="url(#colorCustodia)" />
-                  <Area type="monotone" dataKey="encargos" name="Encargos" stroke="#2dd4bf" strokeWidth={2} fillOpacity={1} fill="url(#colorEncargos)" />
-                  <Area type="monotone" dataKey="otros" name="Otros Ingresos" stroke="#f472b6" strokeWidth={2} fillOpacity={1} fill="url(#colorOtros)" />
+                  <Area type="monotone" dataKey="encargos" name="Encomiendas" stroke="#2dd4bf" strokeWidth={2} fillOpacity={1} fill="url(#colorEncargos)" />
                 </AreaChart>
               </ResponsiveContainer>
             ) : (
@@ -833,18 +782,17 @@ const FinanzasIngresos = () => {
             <thead>
               <tr className="bg-[var(--bg-secondary)] border-b border-[var(--border-color)] text-[0.68rem] uppercase tracking-wider text-[var(--text-secondary)]">
                 <th className="px-5 py-3.5 font-bold">Fecha</th>
-                <th className="px-5 py-3.5 font-bold">Ingresos Pasajes (Línea)</th>
-                <th className="px-5 py-3.5 font-bold">Ingresos Especiales/Blanco</th>
+                <th className="px-5 py-3.5 font-bold">Ingresos Cajas</th>
                 <th className="px-5 py-3.5 font-bold">Ingresos Baños</th>
                 <th className="px-5 py-3.5 font-bold">Ingresos Custodia</th>
-                <th className="px-5 py-3.5 font-bold">Ingresos Encargos</th>
+                <th className="px-5 py-3.5 font-bold">Ingresos Encomiendas</th>
                 <th className="px-5 py-3.5 font-bold">Total Diario</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[var(--border-color)]">
               {loading ? (
                 <tr>
-                  <td colSpan="7" className="text-center py-10">
+                  <td colSpan="6" className="text-center py-10">
                     <div className="flex items-center justify-center gap-2">
                       <Loader2 className="animate-spin text-blue-500" size={20} />
                       <span className="text-[var(--text-secondary)] font-semibold">Cargando consolidado de ingresos...</span>
@@ -858,8 +806,7 @@ const FinanzasIngresos = () => {
                     className="hover-row transition-colors text-sm"
                   >
                     <td className="px-5 py-3.5 font-bold text-[var(--text-primary)]">{row.displayDate}</td>
-                    <td className="px-5 py-3.5 font-semibold text-sky-500 dark:text-sky-400">{formatCurrency(row.pasajes)}</td>
-                    <td className="px-5 py-3.5 font-semibold text-violet-500 dark:text-violet-400">{formatCurrency(row.especiales)}</td>
+                    <td className="px-5 py-3.5 font-semibold text-sky-500 dark:text-sky-400">{formatCurrency(row.cajas)}</td>
                     <td className="px-5 py-3.5 font-semibold text-emerald-500 dark:text-emerald-400">{formatCurrency(row.banos)}</td>
                     <td className="px-5 py-3.5 font-semibold text-amber-500 dark:text-amber-400">{formatCurrency(row.custodia)}</td>
                     <td className="px-5 py-3.5 font-semibold text-teal-500 dark:text-teal-400">{formatCurrency(row.encargos)}</td>
@@ -868,7 +815,7 @@ const FinanzasIngresos = () => {
                 ))
               ) : (
                 <tr>
-                  <td colSpan="7" className="text-center py-10 text-[var(--text-secondary)] font-medium">
+                  <td colSpan="6" className="text-center py-10 text-[var(--text-secondary)] font-medium">
                     No se encontraron registros de ingresos en este rango.
                   </td>
                 </tr>
@@ -895,6 +842,108 @@ const FinanzasIngresos = () => {
               <button
                 onClick={() => setCurrentPage(prev => Math.min(prev + 1, totalPages))}
                 disabled={currentPage === totalPages}
+                className="px-3.5 py-1.5 text-xs font-bold text-[var(--text-primary)] bg-[var(--card-bg)] border border-[var(--border-color)] rounded-lg cursor-pointer hover:bg-[var(--bg-secondary)] disabled:opacity-50 disabled:cursor-not-allowed transition-all duration-200"
+              >
+                Siguiente
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* DETALLE DE CAJAS TABLE */}
+      <div className="premium-card p-5 mt-6">
+        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-5">
+          <div>
+            <h3 className="text-[var(--text-primary)] text-xl font-bold">Detalle de Cajas (Sesiones)</h3>
+            <p className="text-[var(--text-secondary)] text-sm">Listado pormenorizado de las cajas abiertas y cerradas en el período</p>
+          </div>
+
+          <div className="relative w-full sm:w-72">
+            <Search size={18} className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--text-secondary)]" />
+            <input
+              type="text"
+              placeholder="Buscar por cajero, agencia, ID..."
+              value={cajaSearchTerm}
+              onChange={(e) => { setCajaSearchTerm(e.target.value); setCajaCurrentPage(1); }}
+              className="w-full bg-[var(--card-bg)] border border-[var(--border-color)] rounded-xl py-2 pl-9 pr-3 text-[var(--text-primary)] font-semibold text-sm outline-none transition-all focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10"
+            />
+          </div>
+        </div>
+
+        <div className="overflow-x-auto rounded-xl border border-[var(--border-color)]">
+          <table className="w-full border-collapse text-left text-sm">
+            <thead>
+              <tr className="bg-[var(--bg-secondary)] border-b border-[var(--border-color)] text-[0.68rem] uppercase tracking-wider text-[var(--text-secondary)]">
+                <th className="px-5 py-3.5 font-bold">ID Caja / Global</th>
+                <th className="px-5 py-3.5 font-bold">Agencia</th>
+                <th className="px-5 py-3.5 font-bold">Cajero / Responsable</th>
+                <th className="px-5 py-3.5 font-bold">Apertura</th>
+                <th className="px-5 py-3.5 font-bold">Cierre</th>
+                <th className="px-5 py-3.5 font-bold">Efectivo</th>
+                <th className="px-5 py-3.5 font-bold">Tarjeta</th>
+                <th className="px-5 py-3.5 font-bold">Total Ingreso</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[var(--border-color)]">
+              {loading ? (
+                <tr>
+                  <td colSpan="8" className="text-center py-10">
+                    <div className="flex items-center justify-center gap-2">
+                      <Loader2 className="animate-spin text-blue-500" size={20} />
+                      <span className="text-[var(--text-secondary)] font-semibold">Cargando detalle de cajas...</span>
+                    </div>
+                  </td>
+                </tr>
+              ) : paginatedCajasList.length > 0 ? (
+                paginatedCajasList.map((caja) => (
+                  <tr
+                    key={caja.idcajaglobal || `${caja.idcaja}-${caja.fechainicio}`}
+                    className="hover-row transition-colors text-sm"
+                  >
+                    <td className="px-5 py-3.5 font-bold text-[var(--text-primary)]">
+                      {caja.idcaja || 'N/A'} <span className="text-[var(--text-secondary)] text-xs block font-normal">{caja.idcajaglobal}</span>
+                    </td>
+                    <td className="px-5 py-3.5 font-semibold text-[var(--text-primary)]">{caja.nombreagencia || 'N/A'}</td>
+                    <td className="px-5 py-3.5 text-[var(--text-primary)] font-medium">
+                      {caja.nombre || 'N/A'} <span className="text-[var(--text-secondary)] text-xs block">{caja.rut || ''}</span>
+                    </td>
+                    <td className="px-5 py-3.5 text-[var(--text-secondary)] font-semibold">{formatDateTime(caja.fechainicio)}</td>
+                    <td className="px-5 py-3.5 text-[var(--text-secondary)] font-semibold">{formatDateTime(caja.fechafin)}</td>
+                    <td className="px-5 py-3.5 font-semibold text-emerald-500 dark:text-emerald-400">{formatCurrency(caja.efectivo || 0)}</td>
+                    <td className="px-5 py-3.5 font-semibold text-blue-500 dark:text-blue-400">{formatCurrency(caja.tarjeta || 0)}</td>
+                    <td className="px-5 py-3.5 font-extrabold text-[var(--text-primary)] bg-[var(--brand-secondary)]/5">{formatCurrency(caja.total || 0)}</td>
+                  </tr>
+                ))
+              ) : (
+                <tr>
+                  <td colSpan="8" className="text-center py-10 text-[var(--text-secondary)] font-medium">
+                    No se encontraron registros de cajas en este rango.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+
+        {/* PAGINATION PANEL */}
+        {cajaTotalPages > 1 && (
+          <div className="flex flex-col sm:flex-row justify-between items-center gap-3 mt-4">
+            <span className="text-xs text-[var(--text-secondary)] font-semibold">
+              Mostrando página {cajaCurrentPage} de {cajaTotalPages} ({filteredCajasList.length} cajas)
+            </span>
+
+            <div className="flex gap-2">
+              <button
+                onClick={() => setCajaCurrentPage(prev => Math.max(prev - 1, 1))}
+                disabled={cajaCurrentPage === 1}
+                className="px-3.5 py-1.5 text-xs font-bold text-[var(--text-primary)] bg-[var(--card-bg)] border border-[var(--border-color)] rounded-lg cursor-pointer hover:bg-[var(--bg-secondary)] disabled:opacity-50 disabled:cursor-not-allowed transition-all duration-200"
+              >
+                Anterior
+              </button>
+              <button
+                onClick={() => setCajaCurrentPage(prev => Math.min(prev + 1, cajaTotalPages))}
+                disabled={cajaCurrentPage === cajaTotalPages}
                 className="px-3.5 py-1.5 text-xs font-bold text-[var(--text-primary)] bg-[var(--card-bg)] border border-[var(--border-color)] rounded-lg cursor-pointer hover:bg-[var(--bg-secondary)] disabled:opacity-50 disabled:cursor-not-allowed transition-all duration-200"
               >
                 Siguiente

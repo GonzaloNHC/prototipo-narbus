@@ -118,3 +118,15 @@ export const updateOtros = async (otrosId, data) => {
     throw error;
   }
 };
+
+export const getCajasRaw = async (fechaInicio, fechaFin) => {
+  try {
+    const response = await axios.get(`${API_URL}/api/v1/finanzas/cajas-raw`, {
+      headers: getHeaders(),
+      params: { fecha_inicio: fechaInicio, fecha_fin: fechaFin }
+    });
+    return response.data;
+  } catch (error) {
+    throw error;
+  }
+};
