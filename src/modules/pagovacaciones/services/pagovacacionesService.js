@@ -38,3 +38,36 @@ export const getPagovacacionesRows = async (tableName, params = {}) => {
   });
   return response.data;
 };
+
+export const createVacationPayment = async (data) => {
+  const response = await axios.post(`${API_URL}/api/v1/pagovacaciones/vacation-payments`, data, {
+    headers: getHeaders()
+  });
+  return response.data;
+};
+
+export const updateVacationPayment = async (paymentId, data) => {
+  const response = await axios.patch(`${API_URL}/api/v1/pagovacaciones/vacation-payments/${paymentId}`, data, {
+    headers: getHeaders()
+  });
+  return response.data;
+};
+
+export const deleteVacationPayment = async (paymentId) => {
+  const response = await axios.delete(`${API_URL}/api/v1/pagovacaciones/vacation-payments/${paymentId}`, {
+    headers: getHeaders()
+  });
+  return response.data;
+};
+
+export const importEmployeesFile = async (file) => {
+  const formData = new FormData();
+  formData.append('file', file);
+  const response = await axios.post(`${API_URL}/api/v1/pagovacaciones/employees/import`, formData, {
+    headers: {
+      ...getHeaders(),
+      'Content-Type': 'multipart/form-data'
+    }
+  });
+  return response.data;
+};

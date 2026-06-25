@@ -1,12 +1,16 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { AlertCircle, CheckCircle2, Database, RefreshCw, Search, Table2 } from 'lucide-react';
+import React, { useEffect, useMemo, useState, useRef } from 'react';
+import { AlertCircle, CheckCircle2, Database, RefreshCw, Search, Table2, Edit3, PlusCircle, Printer, Trash2, X, UploadCloud, FileUp, Info } from 'lucide-react';
 import PageTitle from '../../../components/ui/PageTitle';
 import { useTheme } from '../../../context/ThemeContext';
 import {
+  createVacationPayment,
+  deleteVacationPayment,
   getPagovacacionesColumns,
   getPagovacacionesHealth,
   getPagovacacionesRows,
-  getPagovacacionesTables
+  getPagovacacionesTables,
+  updateVacationPayment,
+  importEmployeesFile
 } from '../services/pagovacacionesService';
 
 const TABLE_LABELS = {
@@ -91,6 +95,30 @@ const MONTH_OPTIONS = [
   { value: '12', label: 'Diciembre' }
 ];
 
+const VACATION_TYPES = [
+  { value: 'taken', label: 'Vac. Tomadas' },
+  { value: 'paid', label: 'Vac. Pagadas' },
+  { value: 'partial', label: 'Vac. Parciales' }
+];
+
+const VACATION_TYPE_LABELS = {
+  taken: 'VACACIONES TOMADAS',
+  paid: 'VACACIONES PAGADAS',
+  partial: 'VACACIONES PARCIALES'
+};
+
+const getTodayDate = () => new Date().toISOString().slice(0, 10);
+
+const parseVacationDetails = (value) => {
+  if (!value) return {};
+  try {
+    const parsed = typeof value === 'string' ? JSON.parse(value) : value;
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return { observacion: String(value) };
+  }
+};
+
 const formatDetails = (value) => {
   if (!value) return '-';
   try {
@@ -134,6 +162,11 @@ const formatCellValue = (columnName, value) => {
   }
 
   return String(value);
+};
+
+const toInputDate = (value) => {
+  if (!value) return getTodayDate();
+  return String(value).slice(0, 10);
 };
 
 const getPrimaryText = (row, tableName) => {
@@ -187,14 +220,139 @@ const PagovacacionesDashboard = ({ initialTable = 'employees', title = 'Pago Vac
   const [selectedTable, setSelectedTable] = useState(initialTable);
   const [sortBy, setSortBy] = useState(DEFAULT_SORT_BY_TABLE[initialTable] || 'id');
   const [employeesLookup, setEmployeesLookup] = useState({});
+  const [employeeMetaLookup, setEmployeeMetaLookup] = useState({});
+  const [employeesList, setEmployeesList] = useState([]);
   const [selectedYear, setSelectedYear] = useState('');
-const [availableYears, setAvailableYears] = useState([]);
+  const [availableYears, setAvailableYears] = useState([]);
   const [selectedMonth, setSelectedMonth] = useState('');
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(true);
   const [rowsLoading, setRowsLoading] = useState(false);
   const [error, setError] = useState('');
+
+  // MODAL STATES
+  const [showModal, setShowModal] = useState(false);
+  const [isEditing, setIsEditing] = useState(false);
+  const [formData, setFormData] = useState({
+    id: null, employee_id: '', registration_date: getTodayDate(),
+    vacation_year: new Date().getFullYear(), payment_date: getTodayDate(),
+    days_paid: '', amount: '', type: 'taken', observacion: ''
+  });
+  const [showPrintModal, setShowPrintModal] = useState(false);
+  const [printData, setPrintData] = useState(null);
+
+  // IMPORT MODAL STATES
+  const [showImportModal, setShowImportModal] = useState(false);
+  const [importFile, setImportFile] = useState(null);
+  const [isImporting, setIsImporting] = useState(false);
+
+  const printRef = useRef();
+
+  const handleSort = (column) => {
+    if (sortBy === column) {
+      setSortBy(`${column} DESC`);
+    } else {
+      setSortBy(column);
+    }
+    setPage(1);
+  };
+
+  const handleOpenModal = (row = null) => {
+    if (row) {
+      setIsEditing(true);
+      const details = parseVacationDetails(row.details);
+      setFormData({
+        id: row.id,
+        employee_id: row.employee_id || '',
+        registration_date: toInputDate(row.registration_date),
+        vacation_year: row.vacation_year || new Date().getFullYear(),
+        payment_date: toInputDate(row.payment_date),
+        days_paid: row.days_paid || '',
+        amount: row.payment_amount || row.amount || '',
+        type: details.TIPO || 'taken',
+        observacion: details.observacion || formatDetails(row.details) || ''
+      });
+    } else {
+      setIsEditing(false);
+      setFormData({
+        id: null, employee_id: '', registration_date: getTodayDate(),
+        vacation_year: new Date().getFullYear(), payment_date: getTodayDate(),
+        days_paid: '', amount: '', type: 'taken', observacion: ''
+      });
+    }
+    setShowModal(true);
+  };
+
+  const handleCloseModal = () => {
+    setShowModal(false);
+  };
+
+  const handleSaveModal = async () => {
+    try {
+      const payload = {
+        employee_id: formData.employee_id,
+        registration_date: formData.registration_date,
+        vacation_year: formData.vacation_year,
+        payment_date: formData.payment_date,
+        days_paid: formData.days_paid,
+        payment_amount: formData.amount,
+        details: JSON.stringify({ TIPO: formData.type, observacion: formData.observacion })
+      };
+      
+      if (isEditing) {
+        await updateVacationPayment(formData.id, payload);
+      } else {
+        await createVacationPayment(payload);
+      }
+      setShowModal(false);
+      fetchTableData();
+    } catch (err) {
+      alert('Error al guardar: ' + (err?.response?.data?.detail || err.message));
+    }
+  };
+
+  const handleDelete = async (id) => {
+    if (window.confirm('¿Está seguro de que desea eliminar este registro?')) {
+      try {
+        await deleteVacationPayment(id);
+        fetchTableData();
+      } catch (err) {
+        alert('Error al eliminar: ' + (err?.response?.data?.detail || err.message));
+      }
+    }
+  };
+
+  const handlePrint = (row) => {
+    setPrintData(row);
+    setShowPrintModal(true);
+  };
+
+  const executePrint = () => {
+    window.print();
+  };
+
+  const handleFileChange = (e) => {
+    if (e.target.files && e.target.files[0]) {
+      setImportFile(e.target.files[0]);
+    }
+  };
+
+  const handleImportSubmit = async () => {
+    if (!importFile) return;
+    setIsImporting(true);
+    try {
+      await importEmployeesFile(importFile);
+      setShowImportModal(false);
+      setImportFile(null);
+      fetchTableData();
+      alert('Empleados importados correctamente');
+    } catch (err) {
+      alert('Error al importar empleados: ' + (err?.response?.data?.detail || err.message));
+    } finally {
+      setIsImporting(false);
+    }
+  };
 
   const totalPages = Math.max(1, Math.ceil((rowsData.total || 0) / PAGE_SIZE));
 
@@ -211,9 +369,11 @@ const [availableYears, setAvailableYears] = useState([]);
     if (selectedTable !== 'vacation_payments') return rowsData.rows || [];
     return (rowsData.rows || []).map(row => ({
       ...row,
-      employee_name: employeesLookup[row.employee_id] || `Empleado ${row.employee_id}`
+      employee_name: employeeMetaLookup[row.employee_id]?.name || employeesLookup[row.employee_id] || `Empleado ${row.employee_id}`,
+      employee_rut: employeeMetaLookup[row.employee_id]?.rut || row.employee_rut || row.rut,
+      employee_position: employeeMetaLookup[row.employee_id]?.position || row.employee_position || row.position
     }));
-  }, [rowsData.rows, selectedTable, employeesLookup]);
+  }, [rowsData.rows, selectedTable, employeesLookup, employeeMetaLookup]);
 
   const visibleRows = useMemo(() => {
     if (!search.trim()) return enrichedRows;
@@ -273,9 +433,28 @@ const [availableYears, setAvailableYears] = useState([]);
         setRowsData(rowsResponse);
       }
       if (employeesResponse?.rows) {
+        const employeeItems = employeesResponse.rows.map((employee) => {
+          const name = [employee.first_name, employee.last_name].filter(Boolean).join(' ') || employee.name || `Empleado ${employee.id}`;
+          const rut = employee.rut || employee.run || employee.document || '';
+          const position = employee.position || employee.cargo || '';
+          return {
+            id: employee.id,
+            name,
+            rut,
+            position,
+            label: rut ? `${name} (${rut})` : name
+          };
+        });
+        setEmployeesList(employeeItems);
         setEmployeesLookup(
-          employeesResponse.rows.reduce((acc, employee) => {
-            acc[employee.id] = [employee.first_name, employee.last_name].filter(Boolean).join(' ') || `Empleado ${employee.id}`;
+          employeeItems.reduce((acc, employee) => {
+            acc[employee.id] = employee.name;
+            return acc;
+          }, {})
+        );
+        setEmployeeMetaLookup(
+          employeeItems.reduce((acc, employee) => {
+            acc[employee.id] = employee;
             return acc;
           }, {})
         );
@@ -345,11 +524,30 @@ const [availableYears, setAvailableYears] = useState([]);
     setSearch('');
   };
 
+  const getEmployeeInitials = (name) => {
+    const parts = String(name || '').trim().split(/\s+/).filter(Boolean);
+    if (parts.length === 0) return 'PV';
+    if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+    return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
+  };
+
+  const formatMoney = (value) =>
+    new Intl.NumberFormat('es-CL', { style: 'currency', currency: 'CLP', maximumFractionDigits: 0 })
+      .format(Number(value) || 0)
+      .replace(/\$/g, '$ ');
+
+  const formatShortDate = (value) => {
+    if (!value) return '-';
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return String(value).slice(0, 10);
+    return new Intl.DateTimeFormat('es-CL', { day: '2-digit', month: '2-digit', year: 'numeric' }).format(date);
+  };
+
   return (
     <div style={{
       padding: '2.5rem',
       minHeight: '100vh',
-      background: isDarkMode ? 'radial-gradient(circle at top right, #0f172a 0%, #020617 100%)' : 'var(--bg-secondary)'
+      background: isDarkMode ? 'radial-gradient(circle at top right, #0f172a 0%, #020617 100%)' : '#eef3f9'
     }}>
       <div style={{ marginBottom: '2rem', display: 'flex', justifyContent: 'space-between', gap: '1rem', alignItems: 'flex-start', flexWrap: 'wrap' }}>
         <PageTitle
@@ -382,8 +580,8 @@ const [availableYears, setAvailableYears] = useState([]);
 
       <div className="pv-grid pv-grid-single">
         <section className="pv-panel pv-main">
-          <div className="pv-toolbar">
-            <div>
+          <div className={`pv-toolbar ${selectedTable === 'vacation_payments' ? 'pv-vacation-toolbar' : ''}`}>
+            <div className={selectedTable === 'vacation_payments' ? 'pv-vacation-heading' : ''}>
               <h2>{TABLE_LABELS[selectedTable] || selectedTable}</h2>
               <p>{rowsData.total || 0} registros disponibles</p>
             </div>
@@ -392,7 +590,7 @@ const [availableYears, setAvailableYears] = useState([]);
               <input
                 value={search}
                 onChange={(event) => setSearch(event.target.value)}
-                placeholder="Buscar en esta pagina"
+                placeholder={selectedTable === 'vacation_payments' ? 'Buscar empleado o RUT...' : 'Buscar en esta pagina'}
               />
             </label>
             <label className="pv-sort">
@@ -413,71 +611,168 @@ const [availableYears, setAvailableYears] = useState([]);
               <span>Año</span>
               <select
                 value={selectedYear}
-                onChange={(event) => {
-                  setSelectedYear(event.target.value);
+                onChange={(e) => {
+                  setSelectedYear(e.target.value);
                   setPage(1);
                 }}
+                className="pv-filter"
               >
                 <option value="">Todos los años</option>
-                {availableYears.map((yr) => (
-                  <option key={yr} value={yr}>
-                    {yr}
-                  </option>
+                {availableYears.map(year => (
+                  <option key={year} value={year}>{year}</option>
                 ))}
               </select>
             </label>
             <label className="pv-sort">
-              <span>Mes</span>
-              <select
-                value={selectedMonth}
-                onChange={(event) => {
-                  setSelectedMonth(event.target.value);
-                  setPage(1);
-                }}
-              >
-                {MONTH_OPTIONS.map(option => (
-                  <option key={option.value} value={option.value}>{option.label}</option>
-                ))}
-              </select>
+              {selectedTable === 'vacation_payments' && (
+                <select
+                  value={selectedMonth}
+                  onChange={(e) => {
+                    setSelectedMonth(e.target.value);
+                    setPage(1);
+                  }}
+                  className="pv-filter"
+                >
+                  {MONTH_OPTIONS.map(opt => (
+                    <option key={opt.value} value={opt.value}>{opt.label}</option>
+                  ))}
+                </select>
+              )}
             </label>
+            {selectedTable === 'vacation_payments' && (
+              <div style={{ marginLeft: 'auto' }}>
+                <button 
+                  type="button"
+                  className="pv-register-button" 
+                  onClick={(event) => {
+                    event.preventDefault();
+                    handleOpenModal();
+                  }}
+                  style={{ background: 'transparent', color: '#000', border: '1px solid #ccc', padding: '0.5rem 1rem' }}
+                >
+                  <PlusCircle size={18} /> Registro Vacaciones
+                </button>
+              </div>
+            )}
+            {selectedTable === 'employees' && (
+              <div style={{ marginLeft: 'auto' }}>
+                <button 
+                  type="button"
+                  className="pv-register-button" 
+                  onClick={(event) => {
+                    event.preventDefault();
+                    setShowImportModal(true);
+                  }}
+                  style={{ background: 'transparent', color: '#000', border: '1px solid #ccc', padding: '0.5rem 1rem' }}
+                >
+                  <FileUp size={18} /> Importar Excel
+                </button>
+              </div>
+            )}
           </div>
 
           <div className="pv-table-wrap">
             <table className="pv-data-table">
-              <thead>
-                <tr>
-                  <th>Registro</th>
-                  {displayColumns.map(column => (
-                    <th key={column.name}>{COLUMN_LABELS[column.name] || column.name}</th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {rowsLoading ? (
-                  Array.from({ length: 6 }).map((_, index) => (
-                    <tr key={`loading-${index}`}>
-                      <td colSpan={displayColumns.length + 1}>
-                        <div className="pv-skeleton" />
-                      </td>
+              {selectedTable === 'vacation_payments' ? (
+                <>
+                  <thead>
+                    <tr>
+                      <th className="pv-employee-col">EMPLEADO</th>
+                      <th className="pv-center-col">AÑO</th>
+                      <th className="pv-center-col">DÍAS</th>
+                      <th className="pv-money-col">MONTO</th>
+                      <th className="pv-date-col">F. REGISTRO</th>
+                      <th className="pv-actions-col">ACCIONES</th>
                     </tr>
-                  ))
-                ) : visibleRows.length > 0 ? (
-                  visibleRows.map((row, index) => (
-                    <tr key={`${selectedTable}-${row.id || index}`}>
-                      <td className="pv-primary-cell">{getPrimaryText(row, selectedTable)}</td>
-                      {displayColumns.map(column => (
-                        <td key={column.name}>{formatCellValue(column.name, row[column.name])}</td>
+                  </thead>
+                  <tbody>
+                    {rowsLoading ? (
+                      Array.from({ length: 6 }).map((_, index) => (
+                        <tr key={`loading-${index}`}>
+                          <td colSpan={6}>
+                            <div className="pv-skeleton" />
+                          </td>
+                        </tr>
+                      ))
+                    ) : visibleRows.length > 0 ? (
+                      visibleRows.map((row, index) => {
+                        const employeeName = row.employee_name || `Empleado ${row.employee_id || row.id}`;
+                        return (
+                          <tr key={`${selectedTable}-${row.id || index}`}>
+                            <td className="pv-employee-cell">
+                              <span className="pv-avatar">{getEmployeeInitials(employeeName)}</span>
+                              <span>
+                                <strong>{employeeName}</strong>
+                                <small>{row.employee_rut || row.rut || row.employee_id || '-'}</small>
+                              </span>
+                            </td>
+                            <td className="pv-center-col">{row.vacation_year || '-'}</td>
+                            <td className="pv-center-col"><span className="pv-days-chip">{row.days_paid || 0}</span></td>
+                            <td className="pv-money-col">{formatMoney(row.payment_amount ?? row.amount)}</td>
+                            <td className="pv-date-col">{formatShortDate(row.registration_date || row.payment_date)}</td>
+                            <td className="pv-actions-cell">
+                              <div className="pv-row-actions">
+                                <button type="button" onClick={(event) => { event.stopPropagation(); handlePrint(row); }} className="print" title="Imprimir"><Printer size={16} /></button>
+                                <button type="button" onClick={(event) => { event.stopPropagation(); handleOpenModal(row); }} className="edit" title="Editar"><Edit3 size={16} /></button>
+                                <button type="button" onClick={(event) => { event.stopPropagation(); handleDelete(row.id); }} className="danger" title="Eliminar"><Trash2 size={16} /></button>
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })
+                    ) : (
+                      <tr>
+                        <td colSpan={6} className="pv-empty">
+                          No hay registros para mostrar.
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </>
+              ) : (
+                <>
+                  <thead>
+                    <tr>
+                      <th>Registro</th>
+                      {displayColumns.map(col => (
+                        <th
+                          key={col.name}
+                          className="pv-sortable"
+                          onClick={() => handleSort(col.name)}
+                        >
+                          {COLUMN_LABELS[col.name] || col.name.toUpperCase()}
+                        </th>
                       ))}
                     </tr>
-                  ))
-                ) : (
-                  <tr>
-                    <td colSpan={displayColumns.length + 1} className="pv-empty">
-                      No hay registros para mostrar.
-                    </td>
-                  </tr>
-                )}
-              </tbody>
+                  </thead>
+                  <tbody>
+                    {rowsLoading ? (
+                      Array.from({ length: 6 }).map((_, index) => (
+                        <tr key={`loading-${index}`}>
+                          <td colSpan={displayColumns.length + 1}>
+                            <div className="pv-skeleton" />
+                          </td>
+                        </tr>
+                      ))
+                    ) : visibleRows.length > 0 ? (
+                      visibleRows.map((row, index) => (
+                        <tr key={`${selectedTable}-${row.id || index}`}>
+                          <td className="pv-primary-cell">{getPrimaryText(row, selectedTable)}</td>
+                          {displayColumns.map(column => (
+                            <td key={column.name}>{formatCellValue(column.name, row[column.name])}</td>
+                          ))}
+                        </tr>
+                      ))
+                    ) : (
+                      <tr>
+                        <td colSpan={displayColumns.length + 1} className="pv-empty">
+                          No hay registros para mostrar.
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </>
+              )}
             </table>
           </div>
 
@@ -493,7 +788,336 @@ const [availableYears, setAvailableYears] = useState([]);
         </section>
       </div>
 
+      {showModal && (
+        <div className="pv-modal-backdrop">
+          <div className="pv-vacation-modal">
+            <div className="pv-modal-head">
+              <div>
+                <h2>{isEditing ? 'Editar Registro' : 'Nuevo Registro'}</h2>
+                <p>Complete los datos para el registro de vacaciones</p>
+              </div>
+              <button type="button" onClick={handleCloseModal} className="pv-modal-close"><X size={24} /></button>
+            </div>
+            <div className="pv-modal-body">
+              <div className="pv-field">
+                <span>Empleado</span>
+                <select value={formData.employee_id} onChange={e => setFormData({...formData, employee_id: e.target.value})}>
+                  <option value="">Seleccionar empleado...</option>
+                  {employeesList.map(employee => (
+                    <option key={employee.id} value={employee.id}>
+                      {employee.label}
+                    </option>
+                  ))}
+                  {formData.employee_id && !employeesList.some(employee => String(employee.id) === String(formData.employee_id)) && (
+                    <option value={formData.employee_id}>Empleado {formData.employee_id}</option>
+                  )}
+                </select>
+              </div>
+              <div className="pv-field">
+                <span>Fecha Registro</span>
+                <input type="date" value={formData.registration_date} onChange={e => setFormData({...formData, registration_date: e.target.value})} />
+              </div>
+              <div className="pv-field">
+                <span>Año Vacaciones</span>
+                <input type="number" value={formData.vacation_year} onChange={e => setFormData({...formData, vacation_year: e.target.value})} />
+              </div>
+              <div className="pv-field">
+                <span>Fecha Pago</span>
+                <input type="date" value={formData.payment_date} onChange={e => setFormData({...formData, payment_date: e.target.value})} />
+              </div>
+              <div className="pv-field">
+                <span>Días</span>
+                <input type="number" value={formData.days_paid} onChange={e => setFormData({...formData, days_paid: e.target.value})} placeholder="Cantidad de días" />
+              </div>
+              <div className="pv-field">
+                <span>Monto ($)</span>
+                <input type="number" value={formData.amount} onChange={e => setFormData({...formData, amount: e.target.value})} placeholder="Monto del pago" />
+              </div>
+              <div className="pv-field pv-full">
+                <span>Tipo de Vacaciones</span>
+                <div className="pv-type-grid">
+                  {VACATION_TYPES.map(vt => (
+                    <button type="button" key={vt.value} className={`pv-type-option ${formData.type === vt.value ? 'active' : ''}`} onClick={() => setFormData({...formData, type: vt.value})}>
+                      {vt.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div className="pv-field pv-full">
+                <span>Observaciones</span>
+                <textarea value={formData.observacion} onChange={e => setFormData({...formData, observacion: e.target.value})} placeholder="Añadir observaciones o detalles extras..." rows={3} />
+              </div>
+            </div>
+            <div className="pv-modal-actions">
+              <button type="button" onClick={handleCloseModal} className="pv-cancel">Cancelar</button>
+              <button type="button" onClick={() => handlePrint({ ...formData, employee_name: employeesLookup[formData.employee_id] || `Empleado ${formData.employee_id}`, payment_amount: formData.amount })} className="pv-print"><Printer size={20} /></button>
+              <button type="button" onClick={handleSaveModal} className="pv-save">{isEditing ? 'Actualizar' : 'Guardar'}</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {showImportModal && (
+        <div className="pv-modal-backdrop">
+          <div className="pv-vacation-modal" style={{ maxWidth: '400px', textAlign: 'center', padding: '2rem 1.5rem', background: '#fff', color: '#334155' }}>
+            <button onClick={() => { setShowImportModal(false); setImportFile(null); }} className="pv-modal-close" style={{ position: 'absolute', top: '15px', right: '15px', color: '#94a3b8' }}>
+              <X size={20} />
+            </button>
+
+            <div style={{ width: '48px', height: '48px', background: '#dcfce7', color: '#16a34a', borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 1rem' }}>
+              <FileUp size={24} />
+            </div>
+
+            <h2 style={{ fontSize: '1.25rem', fontWeight: 'bold', margin: '0 0 1.5rem', color: '#1e293b' }}>Importar Empleados</h2>
+
+            <div style={{ background: '#eff6ff', border: '1px solid #bfdbfe', borderRadius: '0.5rem', padding: '1rem', textAlign: 'left', marginBottom: '1.5rem', display: 'flex', gap: '0.75rem', alignItems: 'flex-start' }}>
+              <Info size={20} color="#1e40af" style={{ flexShrink: 0, marginTop: '2px' }} />
+              <div>
+                <div style={{ color: '#1e40af', fontWeight: 'bold', fontSize: '0.85rem', marginBottom: '0.25rem' }}>Formato CSV Requerido:</div>
+                <div style={{ color: '#3b82f6', fontSize: '0.8rem' }}>Nombre, Apellido, RUT, Cargo, Fecha Ingreso.</div>
+              </div>
+            </div>
+
+            <div 
+              style={{ border: '2px dashed #cbd5e1', borderRadius: '0.75rem', padding: '2rem', marginBottom: '2rem', cursor: 'pointer', position: 'relative' }}
+              onClick={() => document.getElementById('importFileInput').click()}
+            >
+              <UploadCloud size={32} color="#94a3b8" style={{ margin: '0 auto 0.5rem' }} />
+              <div style={{ fontSize: '0.85rem', color: '#64748b' }}>
+                {importFile ? importFile.name : 'Click para seleccionar archivo CSV'}
+              </div>
+              <input 
+                id="importFileInput" 
+                type="file" 
+                accept=".csv, .xlsx" 
+                style={{ display: 'none' }} 
+                onChange={handleFileChange} 
+              />
+            </div>
+
+            <div style={{ display: 'flex', gap: '1rem' }}>
+              <button 
+                onClick={() => { setShowImportModal(false); setImportFile(null); }} 
+                style={{ flex: 1, padding: '0.75rem', borderRadius: '0.5rem', border: '1px solid #e2e8f0', background: '#fff', color: '#475569', fontWeight: 'bold', cursor: 'pointer' }}
+              >
+                Cancelar
+              </button>
+              <button 
+                onClick={handleImportSubmit} 
+                disabled={isImporting || !importFile}
+                style={{ flex: 1, padding: '0.75rem', borderRadius: '0.5rem', border: 'none', background: '#0f172a', color: '#fff', fontWeight: 'bold', cursor: (isImporting || !importFile) ? 'not-allowed' : 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.5rem', opacity: (isImporting || !importFile) ? 0.7 : 1 }}
+              >
+                {isImporting ? 'Importando...' : 'Importar →'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {showPrintModal && printData && (
+        <div className="pv-modal-backdrop print-modal-backdrop">
+          <div className="pv-vacation-modal" style={{ maxWidth: '800px' }}>
+            <div className="pv-modal-head no-print">
+              <div>
+                <h2>Imprimir Comprobante</h2>
+                <p>Vista previa del comprobante interno</p>
+              </div>
+              <button type="button" onClick={() => setShowPrintModal(false)} className="pv-modal-close"><X size={24} /></button>
+            </div>
+            <div className="pv-modal-body" style={{ background: '#fff', color: '#000', padding: '2rem' }}>
+              <div ref={printRef} className="print-container" style={{ border: '2px dashed #000', padding: '2rem', fontFamily: 'monospace', fontSize: '14px', width: '100%', maxWidth: '700px', margin: '0 auto', background: '#fff' }}>
+                <div style={{ textAlign: 'center', marginBottom: '2rem', fontWeight: 'bold' }}>
+                  <h2 style={{ margin: 0, fontSize: '18px' }}>COMPROBANTE INTERNO</h2>
+                  <div style={{ border: '2px solid #000', display: 'inline-block', padding: '5px 15px', margin: '10px 0', fontSize: '16px' }}>
+                    {VACATION_TYPE_LABELS[parseVacationDetails(printData.details).TIPO || printData.type] || 'VACACIONES TOMADAS'}
+                  </div>
+                  <div style={{ fontSize: '12px' }}>Gestión Vacaciones - Folio #--</div>
+                </div>
+                <div style={{ borderBottom: '2px dashed #000', margin: '1rem 0' }}></div>
+                
+                <table style={{ width: '100%', marginBottom: '1rem' }}>
+                  <tbody>
+                    <tr><td style={{ padding: '4px 0' }}>Trabajador:</td><td style={{ textAlign: 'right', fontWeight: 'bold' }}>{(printData.employee_name || employeeMetaLookup[printData.employee_id]?.name || `Empleado ${printData.employee_id || ''}`).toUpperCase()}</td></tr>
+                    <tr><td style={{ padding: '4px 0' }}>RUT:</td><td style={{ textAlign: 'right', fontWeight: 'bold' }}>{printData.employee_rut || printData.rut || employeeMetaLookup[printData.employee_id]?.rut || '-'}</td></tr>
+                    <tr><td style={{ padding: '4px 0' }}>Cargo:</td><td style={{ textAlign: 'right', fontWeight: 'bold' }}>{printData.employee_position || printData.position || employeeMetaLookup[printData.employee_id]?.position || '-'}</td></tr>
+                  </tbody>
+                </table>
+                <div style={{ borderBottom: '1px dashed #ccc', margin: '1rem 0' }}></div>
+
+                <table style={{ width: '100%', marginBottom: '1rem' }}>
+                  <tbody>
+                    <tr><td style={{ padding: '4px 0' }}>Año Vacaciones:</td><td style={{ textAlign: 'right', fontWeight: 'bold' }}>{printData.vacation_year}</td></tr>
+                    <tr><td style={{ padding: '4px 0' }}>Días Registrados:</td><td style={{ textAlign: 'right', fontWeight: 'bold' }}>{printData.days_paid} días</td></tr>
+                    <tr><td style={{ padding: '4px 0' }}>Fecha Registro:</td><td style={{ textAlign: 'right', fontWeight: 'bold' }}>{formatShortDate(printData.registration_date)}</td></tr>
+                  </tbody>
+                </table>
+                <div style={{ borderBottom: '1px dashed #ccc', margin: '1rem 0' }}></div>
+
+                <div style={{ textAlign: 'right', fontSize: '18px', fontWeight: 'bold', margin: '1.5rem 0' }}>
+                  MONTO: $ {new Intl.NumberFormat('es-CL').format(printData.payment_amount || printData.amount || 0)}
+                </div>
+                <div style={{ borderBottom: '1px dashed #ccc', margin: '1rem 0' }}></div>
+
+                <div style={{ minHeight: '60px' }}>
+                  <span style={{ display: 'block', marginBottom: '8px' }}>Observaciones:</span>
+                  {parseVacationDetails(printData.details).observacion || printData.observacion || formatDetails(printData.details)}
+                </div>
+
+                <div style={{ textAlign: 'center', marginTop: '3rem', fontSize: '11px' }}>
+                  Este documento es un comprobante de uso interno.
+                </div>
+              </div>
+            </div>
+            <div className="pv-modal-actions print-actions no-print">
+              <button type="button" onClick={() => setShowPrintModal(false)} className="pv-cancel">Cerrar</button>
+              <button type="button" onClick={executePrint} className="pv-print">
+                <Printer size={18} /> Imprimir
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       <style>{`
+        @media print {
+          body * { visibility: hidden; }
+          .print-container, .print-container * { visibility: visible; }
+          .print-container {
+            position: absolute !important;
+            left: 50% !important;
+            top: 36px !important;
+            transform: translateX(-50%) !important;
+            width: 745px !important;
+            min-height: 458px !important;
+            margin: 0 !important;
+            border: 2px dashed #000 !important;
+            box-shadow: none !important;
+          }
+          .no-print { display: none !important; }
+          .print-modal-backdrop { background: #fff !important; position: absolute; }
+        }
+        .print-modal-backdrop {
+          align-items: flex-start;
+          background: #ffffff !important;
+          backdrop-filter: none;
+          overflow: auto;
+        }
+        .print-modal-backdrop .pv-vacation-modal {
+          width: min(900px, 100%);
+          max-width: 900px !important;
+          background: #ffffff;
+          box-shadow: none;
+          border-radius: 0;
+        }
+        .print-modal-backdrop .pv-modal-body {
+          display: block !important;
+          background: #ffffff !important;
+          color: #000000 !important;
+          padding: 28px 0 18px !important;
+        }
+        .print-container {
+          width: 745px !important;
+          max-width: 745px !important;
+          min-height: 458px !important;
+          margin: 0 auto !important;
+          padding: 20px 20px 18px !important;
+          border: 2px dashed #000000 !important;
+          background: #ffffff !important;
+          color: #000000 !important;
+          font-family: "Courier New", Courier, monospace !important;
+          font-size: 13px !important;
+          line-height: 1.35 !important;
+          box-sizing: border-box !important;
+        }
+        .print-container > div:first-child {
+          margin: 0 0 14px !important;
+          text-align: center !important;
+          font-weight: 700 !important;
+        }
+        .print-container h2 {
+          margin: 0 0 7px !important;
+          font-family: "Courier New", Courier, monospace !important;
+          font-size: 18px !important;
+          font-weight: 800 !important;
+          line-height: 1.1 !important;
+        }
+        .print-container h2 + div {
+          display: inline-block !important;
+          margin: 0 0 2px !important;
+          padding: 4px 12px !important;
+          border: 2px solid #000 !important;
+          font-size: 15px !important;
+          font-weight: 800 !important;
+          line-height: 1.1 !important;
+        }
+        .print-container h2 + div + div {
+          font-size: 12px !important;
+          font-weight: 400 !important;
+        }
+        .print-container > div:nth-child(2) {
+          margin: 14px 0 18px !important;
+          border-bottom: 2px dashed #000 !important;
+        }
+        .print-container table {
+          width: 100% !important;
+          margin: 0 0 18px !important;
+          border-collapse: collapse !important;
+        }
+        .print-container table td {
+          padding: 2px 0 !important;
+          border: 0 !important;
+          color: #000 !important;
+          font-family: "Courier New", Courier, monospace !important;
+          font-size: 13px !important;
+          font-weight: 700 !important;
+          line-height: 1.35 !important;
+        }
+        .print-container table td:first-child {
+          width: 210px !important;
+          text-align: left !important;
+        }
+        .print-container table td:last-child {
+          text-align: right !important;
+          font-weight: 400 !important;
+        }
+        .print-container table + div {
+          margin: 10px 0 14px !important;
+          border-bottom: 1px dashed #b8b8b8 !important;
+        }
+        .print-container table + div + table {
+          margin-top: 0 !important;
+          margin-bottom: 12px !important;
+        }
+        .print-container table + div + table + div {
+          margin: 10px 0 12px !important;
+          border-bottom: 1px dashed #b8b8b8 !important;
+        }
+        .print-container table + div + table + div + div {
+          margin: 13px 0 13px !important;
+          text-align: right !important;
+          font-size: 18px !important;
+          font-weight: 800 !important;
+          line-height: 1.1 !important;
+        }
+        .print-container table + div + table + div + div + div {
+          margin: 0 0 13px !important;
+          border-bottom: 1px dashed #b8b8b8 !important;
+        }
+        .print-container table + div + table + div + div + div + div {
+          min-height: 38px !important;
+          font-weight: 700 !important;
+        }
+        .print-container table + div + table + div + div + div + div span {
+          display: block !important;
+          margin: 0 0 8px !important;
+          font-weight: 700 !important;
+        }
+        .print-container > div:last-child {
+          margin-top: 26px !important;
+          text-align: center !important;
+          font-size: 11px !important;
+          font-weight: 700 !important;
+        }
         .pv-grid {
           display: grid;
           grid-template-columns: minmax(220px, 280px) 1fr;
@@ -505,9 +1129,9 @@ const [availableYears, setAvailableYears] = useState([]);
         }
         .pv-panel {
           background: ${isDarkMode ? 'rgba(30, 41, 59, 0.62)' : '#ffffff'};
-          border: 1px solid ${isDarkMode ? 'rgba(255, 255, 255, 0.08)' : 'var(--border-color)'};
-          border-radius: 1rem;
-          box-shadow: ${isDarkMode ? '0 14px 32px rgba(0,0,0,0.18)' : '0 10px 30px rgba(15, 23, 42, 0.05)'};
+          border: 1px solid ${isDarkMode ? 'rgba(255, 255, 255, 0.08)' : '#dfe7f1'};
+          border-radius: 0.85rem;
+          box-shadow: ${isDarkMode ? '0 14px 32px rgba(0,0,0,0.18)' : '0 12px 28px rgba(15, 23, 42, 0.04)'};
         }
         .pv-side {
           padding: 1rem;
@@ -560,8 +1184,20 @@ const [availableYears, setAvailableYears] = useState([]);
           justify-content: space-between;
           align-items: center;
           gap: 1rem;
-          padding: 1.25rem;
-          border-bottom: 1px solid ${isDarkMode ? 'rgba(255,255,255,0.08)' : 'var(--border-color)'};
+          padding: 1.25rem 1.45rem;
+          border-bottom: 1px solid ${isDarkMode ? 'rgba(255,255,255,0.08)' : '#e6edf5'};
+          flex-wrap: wrap;
+        }
+        .pv-vacation-toolbar {
+          background: ${isDarkMode ? 'transparent' : '#eef3f9'};
+          border-bottom: 0;
+          padding: 0 0 1.45rem;
+        }
+        .pv-vacation-heading {
+          display: none;
+        }
+        .pv-vacation-toolbar .pv-sort {
+          display: none;
         }
         .pv-toolbar h2 {
           color: var(--text-primary);
@@ -578,13 +1214,18 @@ const [availableYears, setAvailableYears] = useState([]);
         .pv-search {
           display: flex;
           align-items: center;
-          gap: 0.5rem;
-          min-width: 260px;
-          border: 1px solid ${isDarkMode ? 'rgba(255,255,255,0.08)' : 'var(--border-color)'};
-          background: ${isDarkMode ? 'rgba(15, 23, 42, 0.5)' : '#f8fafc'};
+          gap: 0.65rem;
+          min-width: 280px;
+          border: 1px solid ${isDarkMode ? 'rgba(255,255,255,0.08)' : '#d7e1ec'};
+          background: ${isDarkMode ? 'rgba(15, 23, 42, 0.5)' : '#ffffff'};
           color: var(--text-secondary);
-          border-radius: 0.75rem;
-          padding: 0.65rem 0.75rem;
+          border-radius: 0.55rem;
+          padding: 0.8rem 0.95rem;
+          box-shadow: ${isDarkMode ? 'none' : '0 3px 8px rgba(15, 23, 42, 0.04)'};
+        }
+        .pv-vacation-toolbar .pv-search {
+          width: min(384px, 100%);
+          min-width: 0;
         }
         .pv-search input {
           width: 100%;
@@ -592,8 +1233,11 @@ const [availableYears, setAvailableYears] = useState([]);
           outline: 0;
           background: transparent;
           color: var(--text-primary);
-          font-size: 0.85rem;
-          font-weight: 700;
+          font-size: 0.92rem;
+          font-weight: 800;
+        }
+        .pv-search input::placeholder {
+          color: #9aa7b8;
         }
         .pv-sort {
           display: flex;
@@ -623,6 +1267,7 @@ const [availableYears, setAvailableYears] = useState([]);
         .pv-table-wrap {
           overflow: auto;
           max-height: calc(100vh - 330px);
+          border-radius: 0.85rem;
         }
         .pv-data-table {
           width: 100%;
@@ -639,17 +1284,93 @@ const [availableYears, setAvailableYears] = useState([]);
           font-size: 0.72rem;
           font-weight: 900;
           text-align: left;
-          padding: 0.85rem 1rem;
-          border-bottom: 1px solid ${isDarkMode ? 'rgba(255,255,255,0.08)' : 'var(--border-color)'};
+          padding: 1rem 1.55rem;
+          border-bottom: 1px solid ${isDarkMode ? 'rgba(255,255,255,0.08)' : '#e7edf5'};
           white-space: nowrap;
         }
         .pv-data-table td {
           color: var(--text-primary);
-          font-size: 0.8rem;
-          font-weight: 650;
-          padding: 0.85rem 1rem;
-          border-bottom: 1px solid ${isDarkMode ? 'rgba(255,255,255,0.06)' : '#edf2f7'};
+          font-size: 0.88rem;
+          font-weight: 750;
+          padding: 1.05rem 1.55rem;
+          border-bottom: 1px solid ${isDarkMode ? 'rgba(255,255,255,0.06)' : '#eef3f8'};
           white-space: nowrap;
+          vertical-align: middle;
+        }
+        .pv-data-table tbody tr {
+          background: ${isDarkMode ? 'rgba(15, 23, 42, 0.22)' : '#ffffff'};
+        }
+        .pv-data-table tbody tr:hover {
+          background: ${isDarkMode ? 'rgba(30, 41, 59, 0.42)' : '#f8fbff'};
+        }
+        .pv-employee-col {
+          width: 40%;
+        }
+        .pv-center-col {
+          text-align: center !important;
+          width: 10%;
+        }
+        .pv-money-col {
+          text-align: right !important;
+          width: 16%;
+          color: #1f2f46 !important;
+          letter-spacing: 0.02em;
+        }
+        .pv-date-col {
+          width: 14%;
+          color: #64748b !important;
+        }
+        .pv-actions-col,
+        .pv-actions-cell {
+          width: 150px;
+          text-align: right !important;
+        }
+        .pv-employee-cell {
+          display: flex;
+          align-items: center;
+          gap: 0.85rem;
+          white-space: normal !important;
+        }
+        .pv-employee-cell strong {
+          display: block;
+          color: #344258;
+          font-size: 0.9rem;
+          font-weight: 900;
+          line-height: 1.15;
+        }
+        .pv-employee-cell small {
+          display: block;
+          margin-top: 0.18rem;
+          color: #8aa0bb;
+          font-size: 0.72rem;
+          font-weight: 800;
+        }
+        .pv-avatar {
+          width: 32px;
+          height: 32px;
+          flex: 0 0 32px;
+          border-radius: 999px;
+          background: #dbeafe;
+          color: #27456f;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          font-size: 0.72rem;
+          font-weight: 900;
+        }
+        .pv-days-chip {
+          min-width: 38px;
+          min-height: 24px;
+          padding: 0.25rem 0.65rem;
+          border-radius: 999px;
+          background: #dbeafe;
+          border: 1px solid #bdd7ff;
+          color: #23466f;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          font-size: 0.78rem;
+          font-weight: 900;
         }
         .pv-primary-cell {
           font-weight: 900 !important;
@@ -668,7 +1389,7 @@ const [availableYears, setAvailableYears] = useState([]);
         .pv-pagination button,
         .pv-icon-button {
           border: 1px solid ${isDarkMode ? 'rgba(255,255,255,0.08)' : 'var(--border-color)'};
-          background: ${isDarkMode ? 'rgba(30, 41, 59, 0.72)' : '#ffffff'};
+          background: transparent;
           color: var(--text-primary);
           border-radius: 0.75rem;
           font-weight: 800;
@@ -677,6 +1398,62 @@ const [availableYears, setAvailableYears] = useState([]);
           align-items: center;
           justify-content: center;
           gap: 0.5rem;
+        }
+        .pv-register-button {
+          min-height: 44px;
+          border: 0;
+          border-radius: 0.55rem;
+          background: #17396f;
+          color: #ffffff;
+          padding: 0 1.35rem;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          gap: 0.55rem;
+          font-size: 0.95rem;
+          font-weight: 900;
+          box-shadow: 0 8px 18px rgba(23, 57, 111, 0.22);
+          transition: transform 0.18s ease, box-shadow 0.18s ease, background 0.18s ease;
+        }
+        .pv-register-button:hover {
+          background: #1d4f95;
+          transform: translateY(-1px);
+          box-shadow: 0 10px 22px rgba(23, 57, 111, 0.28);
+        }
+        .pv-row-actions {
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          gap: 0.45rem;
+        }
+        .pv-row-actions button {
+          width: 38px;
+          height: 38px;
+          border: 0;
+          border-radius: 0.55rem;
+          padding: 0;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          cursor: pointer;
+          color: #ffffff;
+          box-shadow: 0 7px 14px rgba(15, 23, 42, 0.12);
+          transition: transform 0.18s ease, box-shadow 0.18s ease, filter 0.18s ease;
+        }
+        .pv-row-actions button.print {
+          background: #2563eb;
+        }
+        .pv-row-actions button.edit {
+          background: #f59e0b;
+        }
+        .pv-row-actions button.danger {
+          background: #dc2626;
+        }
+        .pv-row-actions button:hover {
+          color: #ffffff;
+          transform: translateY(-1px);
+          filter: saturate(1.08);
+          box-shadow: 0 10px 18px rgba(15, 23, 42, 0.18);
         }
         .pv-pagination button:disabled {
           opacity: 0.45;
@@ -694,6 +1471,163 @@ const [availableYears, setAvailableYears] = useState([]);
           padding: 0.85rem 1rem;
           font-size: 0.85rem;
           font-weight: 800;
+        }
+        .pv-modal-backdrop {
+          position: fixed;
+          inset: 0;
+          z-index: 80;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          padding: 1rem;
+          background: rgba(15, 23, 42, 0.36);
+          backdrop-filter: blur(6px);
+        }
+        .pv-vacation-modal {
+          width: min(512px, 100%);
+          max-height: calc(100vh - 2rem);
+          overflow: auto;
+          border-radius: 1rem;
+          background: #ffffff;
+          color: #0f1f37;
+          box-shadow: 0 24px 70px rgba(15, 23, 42, 0.24);
+        }
+        .pv-modal-head {
+          display: flex;
+          align-items: flex-start;
+          justify-content: space-between;
+          gap: 1rem;
+          padding: 1.55rem 2rem;
+          border-bottom: 1px solid #edf2f7;
+        }
+        .pv-modal-head h2 {
+          margin: 0;
+          color: #10223c;
+          font-size: 1.35rem;
+          font-weight: 900;
+        }
+        .pv-modal-head p {
+          margin: 0.35rem 0 0;
+          color: #94a3b8;
+          font-weight: 750;
+        }
+        .pv-modal-close {
+          width: 42px;
+          height: 42px;
+          border: 0;
+          border-radius: 999px;
+          background: #f5f8fc;
+          color: #94a3b8;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+        }
+        .pv-modal-body {
+          display: grid;
+          grid-template-columns: 1fr 1fr;
+          gap: 1.1rem 1.25rem;
+          padding: 1.75rem 2rem 1.2rem;
+        }
+        .pv-field {
+          display: flex;
+          flex-direction: column;
+          gap: 0.55rem;
+        }
+        .pv-field span {
+          color: #64748b;
+          font-size: 0.72rem;
+          font-weight: 900;
+          letter-spacing: 0.02em;
+          text-transform: uppercase;
+        }
+        .pv-field input,
+        .pv-field select,
+        .pv-field textarea {
+          width: 100%;
+          border: 1px solid #dbe5f0;
+          border-radius: 0.8rem;
+          background: #f8fbff;
+          color: #334155;
+          font-size: 1rem;
+          font-weight: 800;
+          outline: 0;
+          padding: 0.95rem 1rem;
+        }
+        .pv-field textarea {
+          min-height: 98px;
+          resize: vertical;
+        }
+        .pv-full {
+          grid-column: 1 / -1;
+        }
+        .pv-type-grid {
+          display: grid;
+          grid-template-columns: repeat(3, 1fr);
+          gap: 0.75rem;
+        }
+        .pv-type-option {
+          min-height: 58px;
+          border: 1px solid #dbe5f0;
+          border-radius: 0.8rem;
+          background: #ffffff;
+          color: #64748b;
+          font-weight: 900;
+          cursor: pointer;
+        }
+        .pv-type-option.active {
+          border-color: #22c55e;
+          background: #dcfce7;
+          color: #16a34a;
+        }
+        .pv-modal-actions {
+          display: grid;
+          grid-template-columns: 1fr 68px 2fr;
+          gap: 0.75rem;
+          padding: 1.45rem 2rem 2rem;
+        }
+        .print-actions {
+          display: flex !important;
+          justify-content: center;
+          align-items: center;
+          gap: 0.85rem;
+          padding: 1.35rem 0 2rem !important;
+        }
+        .print-actions .pv-cancel,
+        .print-actions .pv-print {
+          width: 180px;
+          min-height: 48px;
+          border-radius: 0.65rem;
+        }
+        .print-actions .pv-print {
+          gap: 0.5rem;
+          box-shadow: 0 8px 18px rgba(37, 99, 235, 0.22);
+        }
+        .pv-cancel,
+        .pv-print,
+        .pv-save {
+          min-height: 58px;
+          border-radius: 0.75rem;
+          font-size: 1rem;
+          font-weight: 900;
+          cursor: pointer;
+        }
+        .pv-cancel {
+          border: 1px solid #e2e8f0;
+          background: #ffffff;
+          color: #475569;
+        }
+        .pv-print {
+          border: 0;
+          background: #2563eb;
+          color: #ffffff;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+        }
+        .pv-save {
+          border: 0;
+          background: #16366c;
+          color: #ffffff;
         }
         .pv-skeleton {
           height: 22px;

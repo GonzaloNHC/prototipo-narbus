@@ -134,6 +134,51 @@ const formatDate = (value) => {
   return year && month && day ? `${day}/${month}/${year}` : value;
 };
 
+const COMPANY_AGENCIES = {
+  'Santa Andrea': [
+    'AG.CANETE', 'AG.CONTULMO', 'AG.LEBU', 'AG.LOSALAMOS', 'AG.LUMACO', 'AG.LUMACO2',
+    'AG.PASTENE', 'AG.PUREN', 'AG.SAUCES', 'AG.TRAIGUEN', 'AG.TRAIGUEN ROT',
+    'AG.VICTORIA HOSPITAL', 'AG.VICTORIA TERMINAL', 'APP IGILLAIMA RURAL',
+    'CHILEPASAJES RURAL', 'OFF IGILLAIMA RURAL', 'SITIOWEB RURAL', 'TRAIGUENBOL',
+    'VENTA RUTA RURAL',
+  ],
+  'IGI Llaima': [
+    'AG.ALLEN', 'AG.CIPOLLETTI', 'AG.CUTRALCO', 'AG.PLOTTIER', 'AG.25MAYO',
+    'AG.BAHIA', 'AG.CATRIEL', 'AG.SAN MARTIN', 'AG.CENTENARIO', 'AG.NEUQUEN',
+    'AG.CHOELE CHOEL', 'AG.PUCON', 'AG.CONCEPCION', 'AG.CURACAUTIN',
+    'AG.CURARREHUE', 'AG.RIO COLORADO', 'AG.GRAL ROCA', 'AG.JUNIN', 'AG.LAS LAJAS',
+    'AG.STAROSA', 'AG.VIEDMA', 'AG.VILLA REGINA', 'AG.VILLARRICA', 'AG.ZAPALA',
+    'APP IGILLAIMA IGI', 'BAHIA BLANCA', 'CENTENARIO', 'CHILEPASAJES IGI',
+    'RECORRIDO IGI', 'SITIOWEB IGI', 'AG.LOS ANGELES', 'RECORRIDO IGL', 'AG.TEMUCO',
+  ],
+  'Nar Bus': [
+    'CHILEPASAJES NAR', 'PASAJEBUS NAR', 'RECORRIDO NAR', 'VALDIVIA', 'SITIOWEB NAR',
+    'AG.P.LASCASAS1', 'AG.SAC', 'LOS.LAURELES', 'APP IGILLAIMA NAR', 'GORBEA',
+    'APP NAR', 'LANCO_CENTRO', 'CARAHUE', 'CHOL CHOL', 'COLLIPULLI', 'LONCOCHE',
+    'CUNCO_STGO', 'FREIRE', 'GALVARINO', 'MALALHUE', 'MELIPEUCO', 'NELTUME',
+    'NVA.IMPERIAL', 'PANGUI TERMINAL', 'PANGUIPULLI', 'PITRUFQUEN', 'PTO.SAAVEDRA',
+    'RADAL', 'RODOVIARIO TCO', 'RURAL', 'SANTIAGO BOL', 'VENTA RUTA',
+  ],
+};
+
+const normalizeAgencyName = (value) => String(value || '')
+  .normalize('NFD')
+  .replace(/[\u0300-\u036f]/g, '')
+  .replace(/[^A-Z0-9]/gi, '')
+  .toUpperCase();
+
+const COMPANY_AGENCY_KEYS = Object.fromEntries(
+  Object.entries(COMPANY_AGENCIES).map(([company, agencies]) => [
+    company,
+    new Set(agencies.map(normalizeAgencyName)),
+  ])
+);
+
+const getAgencyCompany = (agency) => {
+  const key = normalizeAgencyName(agency);
+  return Object.entries(COMPANY_AGENCY_KEYS).find(([, agencies]) => agencies.has(key))?.[0] || '';
+};
+
 const FinanzasGastosSibus = () => {
   const { isDarkMode } = useTheme();
   const { inicio, fin } = getLastWeekDateRange();
@@ -142,6 +187,7 @@ const FinanzasGastosSibus = () => {
   const [searchTerm, setSearchTerm] = useState('');
   const [fechaInicio, setFechaInicio] = useState(inicio);
   const [fechaFin, setFechaFin] = useState(fin);
+  const [selectedEmpresa, setSelectedEmpresa] = useState('');
   const [selectedAgencia, setSelectedAgencia] = useState('');
   const [selectedConcepto, setSelectedConcepto] = useState('');
   const [selectedOrigen, setSelectedOrigen] = useState('');
@@ -232,9 +278,17 @@ const FinanzasGastosSibus = () => {
   }, [fechaInicio, fechaFin]);
 
   const agencies = useMemo(() => {
+    const allowedAgencies = selectedEmpresa ? COMPANY_AGENCY_KEYS[selectedEmpresa] : null;
     return [...new Set(records.map(item => item.agencia).filter(Boolean))]
+      .filter(agency => !allowedAgencies || allowedAgencies.has(normalizeAgencyName(agency)))
       .sort((a, b) => a.localeCompare(b, 'es'));
-  }, [records]);
+  }, [records, selectedEmpresa]);
+
+  useEffect(() => {
+    if (selectedAgencia && !agencies.includes(selectedAgencia)) {
+      setSelectedAgencia('');
+    }
+  }, [agencies, selectedAgencia]);
 
   const concepts = useMemo(() => {
     return [...new Set(records.map(item => item.concepto).filter(Boolean))]
@@ -256,18 +310,20 @@ const FinanzasGastosSibus = () => {
       ].some(value => String(value ?? '').toLowerCase().includes(term));
       const matchesDates = (!fechaInicio || !recordDate || recordDate >= fechaInicio)
         && (!fechaFin || !recordDate || recordDate <= fechaFin);
+      const matchesCompany = !selectedEmpresa || getAgencyCompany(item.agencia) === selectedEmpresa;
       const matchesAgency = !selectedAgencia || item.agencia === selectedAgencia;
       const matchesConcept = !selectedConcepto || item.concepto === selectedConcepto;
       const matchesOrigin = !selectedOrigen || getRecordOrigin(item) === selectedOrigen;
       return matchesSearch
         && matchesDates
+        && matchesCompany
         && matchesAgency
         && matchesConcept
         && matchesOrigin
         && item.en_lista_agencia === true
         && item.tipo === 'E';
     });
-  }, [records, searchTerm, fechaInicio, fechaFin, selectedAgencia, selectedConcepto, selectedOrigen]);
+  }, [records, searchTerm, fechaInicio, fechaFin, selectedEmpresa, selectedAgencia, selectedConcepto, selectedOrigen]);
 
   const totals = useMemo(() => {
     const total = filteredRecords.reduce((sum, item) => sum + parseAmount(item.monto), 0);
@@ -388,6 +444,24 @@ const FinanzasGastosSibus = () => {
             className="w-full bg-[var(--card-bg)] border border-[var(--border-color)] rounded-xl py-2 px-3 text-[var(--text-primary)] font-semibold text-sm outline-none transition-all cursor-pointer focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10"
             style={{ colorScheme: isDarkMode ? 'dark' : 'light' }}
           />
+        </div>
+
+        {/* Empresa */}
+        <div className="flex min-w-[170px] flex-col gap-1.5 flex-1 sm:flex-initial">
+          <label className="text-[0.7rem] font-extrabold uppercase tracking-wider text-[var(--text-secondary)]">Empresa</label>
+          <select
+            value={selectedEmpresa}
+            onChange={(e) => {
+              setSelectedEmpresa(e.target.value);
+              setSelectedAgencia('');
+            }}
+            className="w-full bg-[var(--card-bg)] border border-[var(--border-color)] rounded-xl py-2 px-3 text-[var(--text-primary)] font-semibold text-sm outline-none transition-all cursor-pointer focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10"
+          >
+            <option value="">Todas</option>
+            {Object.keys(COMPANY_AGENCIES).map(company => (
+              <option key={company} value={company}>{company}</option>
+            ))}
+          </select>
         </div>
 
         {/* Agencia */}
