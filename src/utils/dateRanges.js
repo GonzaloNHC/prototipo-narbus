@@ -43,6 +43,39 @@ export const getLastWeekDateRange = () => {
   };
 };
 
+export const getLastMonthDateRange = () => {
+  let storedInicio = null;
+  let storedFin = null;
+  try {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      storedInicio = localStorage.getItem('global_fecha_inicio');
+      storedFin = localStorage.getItem('global_fecha_fin');
+    }
+  } catch (e) {
+    console.error('Error reading from localStorage', e);
+  }
+
+  if (storedInicio && storedFin) {
+    return {
+      start: storedInicio,
+      end: storedFin,
+      inicio: storedInicio,
+      fin: storedFin,
+    };
+  }
+
+  const end = new Date();
+  const start = new Date();
+  start.setMonth(start.getMonth() - 1);
+
+  return {
+    start: formatDateInput(start),
+    end: formatDateInput(end),
+    inicio: formatDateInput(start),
+    fin: formatDateInput(end),
+  };
+};
+
 export const getPreviousDateRange = (startDate, endDate) => {
   const start = parseDateInput(startDate);
   const end = parseDateInput(endDate);

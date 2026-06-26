@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import axios from 'axios';
 import {
   TrendingUp, Calendar, Filter, Search, Loader2,
@@ -103,6 +103,21 @@ const DashboardOperacionesRural = () => {
   const [tableContentWidth, setTableContentWidth] = useState(0);
   const [isOverflowing, setIsOverflowing] = useState(false);
   const isSyncingScroll = useRef(false);
+
+  const getSortedOptions = useCallback((options, selectedKeys, searchTerm = '') => {
+    const selected = Array.isArray(selectedKeys) ? selectedKeys : [];
+    let filtered = options || [];
+    if (searchTerm) {
+      filtered = filtered.filter(opt => String(opt).toLowerCase().includes(searchTerm.toLowerCase()));
+    }
+    return [...filtered].sort((a, b) => {
+      const aSel = selected.some(s => String(s) === String(a));
+      const bSel = selected.some(s => String(s) === String(b));
+      if (aSel && !bSel) return -1;
+      if (!aSel && bSel) return 1;
+      return String(a).localeCompare(String(b), undefined, { numeric: true, sensitivity: 'base' });
+    });
+  }, []);
 
   // Log de Monitoreo de Montaje/Desmontaje
   useEffect(() => {
@@ -545,25 +560,23 @@ const DashboardOperacionesRural = () => {
 
                 {/* Lista de Checkboxes con Scroll */}
                 <div className="max-h-[300px] overflow-y-auto space-y-1 bg-[var(--bg-secondary)]/[0.1] p-2 rounded-2xl border border-[var(--border-color)]">
-                  {(dbData?.catalogos?.rutas || [])
-                    .filter(r => r.toLowerCase().includes(routeSearch.toLowerCase()))
-                    .map(ruta => {
-                      const isChecked = selectedRutas.includes(ruta);
-                      return (
-                        <label
-                          key={ruta}
-                          className="flex items-center gap-3 px-3 py-2 rounded-xl hover:bg-[var(--bg-secondary)]/[0.2] cursor-pointer select-none transition"
-                        >
-                          <input
-                            type="checkbox"
-                            checked={isChecked}
-                            onChange={() => handleRouteCheckbox(ruta)}
-                            className="w-3.5 h-3.5 rounded border-[var(--border-color)] text-blue-600 focus:ring-0 cursor-pointer"
-                          />
-                          <span className="text-[11px] font-bold text-[var(--text-secondary)] truncate">{ruta}</span>
-                        </label>
-                      );
-                    })}
+                  {getSortedOptions(dbData?.catalogos?.rutas, selectedRutas, routeSearch).map(ruta => {
+                    const isChecked = selectedRutas.map(String).includes(String(ruta));
+                    return (
+                      <label
+                        key={ruta}
+                        className="flex items-center gap-3 px-3 py-2 rounded-xl hover:bg-[var(--bg-secondary)]/[0.2] cursor-pointer select-none transition"
+                      >
+                        <input
+                          type="checkbox"
+                          checked={isChecked}
+                          onChange={() => handleRouteCheckbox(ruta)}
+                          className="w-3.5 h-3.5 rounded border-[var(--border-color)] text-blue-600 focus:ring-0 cursor-pointer"
+                        />
+                        <span className="text-[11px] font-bold text-[var(--text-secondary)] truncate">{ruta}</span>
+                      </label>
+                    );
+                  })}
                 </div>
               </div>
 
@@ -717,8 +730,8 @@ const DashboardOperacionesRural = () => {
                     </div>
 
                     <div className="max-h-[200px] overflow-y-auto space-y-1 pr-1 custom-scrollbar">
-                      {(dbData?.catalogos?.agencias || []).map(agencia => {
-                        const isChecked = selectedAgencias.includes(agencia);
+                      {getSortedOptions(dbData?.catalogos?.agencias, selectedAgencias).map(agencia => {
+                        const isChecked = selectedAgencias.map(String).includes(String(agencia));
                         return (
                           <label
                             key={agencia}

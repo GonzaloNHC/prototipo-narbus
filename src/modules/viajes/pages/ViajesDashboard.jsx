@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect, memo } from 'react';
+import React, { useState, useMemo, useEffect, memo, useRef, useCallback } from 'react';
 import {
   BarChart, Bar, PieChart, Pie, Cell, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend, AreaChart, Area, ReferenceLine
 } from 'recharts';
@@ -168,6 +168,22 @@ const formatYAxis = (tick) => {
   return tick;
 };
 
+const parseOccupancyValue = (value) => {
+  const parsed = Number.parseFloat(String(value ?? '').replace(',', '.').replace('%', ''));
+  return Number.isFinite(parsed) ? parsed : null;
+};
+
+const COMPARE_COLORS = [
+  '#8b5cf6', // Violet
+  '#f59e0b', // Amber
+  '#ec4899', // Pink
+  '#06b6d4', // Cyan
+  '#14b8a6', // Teal
+  '#e11d48', // Rose
+  '#2563eb', // Indigo
+  '#16a34a', // Green
+];
+
 /* ─── Main Component ────────────────────────────────────────────────────── */
 
 const ViajesDashboard = () => {
@@ -175,6 +191,21 @@ const ViajesDashboard = () => {
   const TEXT_PRIMARY = 'var(--text-primary)';
   const TEXT_SECONDARY = 'var(--text-secondary)';
   const INPUT = INPUT_STYLE(isDarkMode);
+
+  const getSortedOptions = useCallback((options, selectedKeys, searchTerm = '') => {
+    const selected = Array.isArray(selectedKeys) ? selectedKeys : [];
+    let filtered = options || [];
+    if (searchTerm) {
+      filtered = filtered.filter(opt => String(opt).toLowerCase().includes(searchTerm.toLowerCase()));
+    }
+    return [...filtered].sort((a, b) => {
+      const aSel = selected.some(s => String(s) === String(a));
+      const bSel = selected.some(s => String(s) === String(b));
+      if (aSel && !bSel) return -1;
+      if (!aSel && bSel) return 1;
+      return String(a).localeCompare(String(b), undefined, { numeric: true, sensitivity: 'base' });
+    });
+  }, []);
 
   // Monthly Comparison states
   const [monthA, setMonthA] = useState('2026-05');
@@ -410,10 +441,87 @@ const ViajesDashboard = () => {
   const [ticketMetric, setTicketMetric] = useState('boletos_totales'); // 'boletos_totales', 'boletos_oficina', 'boletos_ruta'
   const [activeTab, setActiveTab] = useState('rutas');
   const [conductorMetric, setConductorMetric] = useState('total');
-  const [selectedConductor, setSelectedConductor] = useState('');
+  const [selectedConductors, setSelectedConductors] = useState([]);
+  const [isIndividualConductorOpen, setIsIndividualConductorOpen] = useState(false);
+  const [individualConductorSearch, setIndividualConductorSearch] = useState('');
+  const [comparisonMetric, setComparisonMetric] = useState('boletos_oficina');
+  const individualConductorRef = useRef(null);
   const [tablePage, setTablePage] = useState(1);
   const [exportingContactos, setExportingContactos] = useState(false);
   const itemsPerPage = 10;
+  const [isComparisonExpanded, setIsComparisonExpanded] = useState(false);
+
+  const trayectoRef = useRef(null);
+  const rutaRef = useRef(null);
+  const [trayectoSearch, setTrayectoSearch] = useState('');
+  const [rutaSearch, setRutaSearch] = useState('');
+
+  const applyManualFilters = useCallback((field) => {
+    setManualFilters(currentManual => {
+      if (field === 'trayecto') {
+        updateFilters({
+          trayecto: currentManual.trayecto,
+          ruta: currentManual.ruta,
+          conductor: currentManual.conductor,
+          n_bus: currentManual.n_bus,
+          hora_salida: currentManual.hora_salida,
+          page: 1
+        });
+      } else {
+        updateFilters({
+          [field]: currentManual[field],
+          page: 1
+        });
+      }
+      return currentManual;
+    });
+  }, [updateFilters]);
+
+  const closeAndApplyFilter = (field) => {
+    if (field === 'trayecto') {
+      setIsTrayectoOpen(false);
+      applyManualFilters('trayecto');
+    } else if (field === 'ruta') {
+      setIsRutaOpen(false);
+      applyManualFilters('ruta');
+    }
+  };
+
+  useEffect(() => {
+    const handleClickOutside = (event) => {
+      if (trayectoRef.current && !trayectoRef.current.contains(event.target)) {
+        setIsTrayectoOpen(open => {
+          if (open) applyManualFilters('trayecto');
+          return false;
+        });
+      }
+      if (rutaRef.current && !rutaRef.current.contains(event.target)) {
+        setIsRutaOpen(open => {
+          if (open) applyManualFilters('ruta');
+          return false;
+        });
+      }
+      if (individualConductorRef.current && !individualConductorRef.current.contains(event.target)) {
+        setIsIndividualConductorOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+    };
+  }, [applyManualFilters]);
+
+  useEffect(() => {
+    if (!isIndividualConductorOpen) setIndividualConductorSearch('');
+  }, [isIndividualConductorOpen]);
+
+  useEffect(() => {
+    if (!isTrayectoOpen) setTrayectoSearch('');
+  }, [isTrayectoOpen]);
+
+  useEffect(() => {
+    if (!isRutaOpen) setRutaSearch('');
+  }, [isRutaOpen]);
 
   // Local state for manual filters
   const [manualFilters, setManualFilters] = useState({
@@ -461,11 +569,12 @@ const ViajesDashboard = () => {
           n_bus: [],
           hora_salida: []
         };
-        updateFilters({ ...reset, [field]: updated, page: 1 });
         return { ...prev, ...reset, [field]: updated };
       }
 
-      updateFilters({ [field]: updated, page: 1 });
+      if (field !== 'ruta') {
+        updateFilters({ [field]: updated, page: 1 });
+      }
       return { ...prev, [field]: updated };
     });
   };
@@ -491,14 +600,12 @@ const ViajesDashboard = () => {
         newState.hora_salida = [];
       }
 
-      updateFilters({
-        trayecto: newState.trayecto,
-        ruta: newState.ruta,
-        conductor: newState.conductor,
-        n_bus: newState.n_bus,
-        hora_salida: newState.hora_salida,
-        page: 1
-      });
+      if (field !== 'trayecto' && field !== 'ruta') {
+        updateFilters({
+          [field]: newState[field],
+          page: 1
+        });
+      }
       return newState;
     });
   };
@@ -583,10 +690,60 @@ const ViajesDashboard = () => {
         conductor: `${firstName} ${lastName}`.trim(),
         fullDate: v.fecha_salida,
         fecha_salida: v.fecha_salida,
-        hora_salida: v.hora_salida
+        hora_salida: v.hora_salida,
+        ocupacion: parseOccupancyValue(v.ocupacion || v.ocupacion_decimal)
       };
     }).reverse();
   }, [viajes]);
+
+  const comparisonData = useMemo(() => {
+    if (selectedConductors.length <= 1) return [];
+
+    // Filter trips for selected conductors
+    const selectedTrips = tripData.filter(t => selectedConductors.includes(t.conductor));
+
+    // Group by date
+    const dateGroups = {};
+    selectedTrips.forEach(t => {
+      const dateStr = t.fecha_salida;
+      if (!dateGroups[dateStr]) {
+        dateGroups[dateStr] = {
+          dateStr,
+          shortLabel: `${dateStr.split('-').slice(2)[0]}/${dateStr.split('-').slice(1, 2)[0]}`,
+          _counts: {}
+        };
+        // Initialize all selected conductors to 0 for this date
+        selectedConductors.forEach(c => {
+          dateGroups[dateStr][c] = 0;
+          dateGroups[dateStr]._counts[c] = 0;
+        });
+      }
+      // Add value depending on the chosen metric
+      if (comparisonMetric === 'boletos_oficina') {
+        dateGroups[dateStr][t.conductor] += t.office;
+      } else if (comparisonMetric === 'boletos_ruta') {
+        dateGroups[dateStr][t.conductor] += t.route;
+      } else if (comparisonMetric === 'ocupacion') {
+        const oc = t.ocupacion !== null ? t.ocupacion : 0;
+        dateGroups[dateStr][t.conductor] += oc;
+        dateGroups[dateStr]._counts[t.conductor] += 1;
+      }
+    });
+
+    // Compute average for occupancy metric
+    if (comparisonMetric === 'ocupacion') {
+      Object.values(dateGroups).forEach(group => {
+        selectedConductors.forEach(c => {
+          const sum = group[c];
+          const count = group._counts[c];
+          group[c] = count > 0 ? Number((sum / count).toFixed(1)) : 0;
+        });
+      });
+    }
+
+    // Convert to sorted array
+    return Object.values(dateGroups).sort((a, b) => a.dateStr.localeCompare(b.dateStr));
+  }, [tripData, selectedConductors, comparisonMetric]);
 
   const handleExportContactos = async () => {
     setExportingContactos(true);
@@ -807,45 +964,79 @@ const ViajesDashboard = () => {
               <h2 style={{ color: 'var(--text-primary)', fontSize: '0.85rem', fontWeight: 800, margin: 0, textTransform: 'uppercase', letterSpacing: '0.05em' }}>Refinamiento</h2>
             </div>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: '0.75rem' }}>
-              {/* TRAYECTO */}
-              <div style={{ position: 'relative' }}>
-                <label style={{ color: 'var(--text-secondary)', fontSize: '0.65rem', fontWeight: 800, textTransform: 'uppercase', marginBottom: '0.3rem', display: 'block' }}>Trayecto</label>
-                <button onClick={() => setIsTrayectoOpen(!isTrayectoOpen)} onBlur={() => setTimeout(() => setIsTrayectoOpen(false), 200)} style={{ ...INPUT_STYLE(isDarkMode), padding: '0.4rem 0.75rem', fontSize: '0.8rem', textAlign: 'left', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <span className="truncate">{manualFilters.trayecto.length === 0 ? 'Todos' : `${manualFilters.trayecto.length} sel.`}</span>
+              {/* TRAYECTO (ORIGEN - DESTINO) -> Labeled as Ruta */}
+              <div ref={trayectoRef} style={{ position: 'relative' }}>
+                <label style={{ color: 'var(--text-secondary)', fontSize: '0.65rem', fontWeight: 800, textTransform: 'uppercase', marginBottom: '0.3rem', display: 'block' }}>Ruta</label>
+                <button onClick={() => setIsTrayectoOpen(!isTrayectoOpen)} style={{ ...INPUT_STYLE(isDarkMode), padding: '0.4rem 0.75rem', fontSize: '0.8rem', textAlign: 'left', display: 'flex', justifyContent: 'space-between', alignItems: 'center', cursor: 'pointer', width: '100%' }}>
+                  <span className="truncate">{manualFilters.trayecto.length === 0 ? 'Todas' : `${manualFilters.trayecto.length} sel.`}</span>
                   <Filter size={12} />
                 </button>
                 <AnimatePresence>{isTrayectoOpen && (
-                  <motion.div initial={{ opacity: 0, y: -5 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -5 }} style={{ position: 'absolute', top: '100%', left: 0, right: 0, zIndex: 1000, background: isDarkMode ? '#1e293b' : '#ffffff', border: `1px solid ${isDarkMode ? 'rgba(255,255,255,0.1)' : '#cbd5e1'}`, borderRadius: '0.75rem', marginTop: '0.4rem', padding: '0.6rem', boxShadow: '0 10px 25px rgba(0,0,0,0.3)' }}>
+                  <motion.div initial={{ opacity: 0, y: -5 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -5 }} style={{ position: 'absolute', top: '100%', left: 0, right: 0, zIndex: 1000, background: isDarkMode ? '#1e293b' : '#ffffff', border: `1px solid ${isDarkMode ? 'rgba(255,255,255,0.1)' : '#cbd5e1'}`, borderRadius: '0.75rem', marginTop: '0.4rem', padding: '0.6rem', boxShadow: '0 10px 25px rgba(0,0,0,0.3)', width: '220px' }}>
                     <div style={{ display: 'flex', gap: '0.4rem', marginBottom: '0.5rem' }}>
                       <button onClick={() => handleSelectAllManual('trayecto', true)} style={{ flex: 1, padding: '0.25rem', fontSize: '0.65rem', background: 'rgba(59,130,246,0.1)', color: '#3b82f6', border: 'none', borderRadius: '0.3rem', cursor: 'pointer' }}>Todos</button>
                       <button onClick={() => handleSelectAllManual('trayecto', false)} style={{ flex: 1, padding: '0.25rem', fontSize: '0.65rem', background: 'rgba(0,0,0,0.05)', color: 'var(--text-secondary)', border: 'none', borderRadius: '0.3rem', cursor: 'pointer' }}>Limpiar</button>
                     </div>
-                    <div style={{ maxHeight: '180px', overflowY: 'auto' }}>
-                      {(catalogs.trayectos || []).map(t => (
-                        <label key={t} style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', padding: '0.3rem 0', cursor: 'pointer', fontSize: '0.75rem' }}><input type="checkbox" checked={manualFilters.trayecto.includes(t)} onChange={() => toggleManualFilter('trayecto', t)} /> {t}</label>
+                    {/* BUSCADOR DE TRAYECTO (RUTA) */}
+                    <input
+                      type="text"
+                      placeholder="Buscar ruta..."
+                      value={trayectoSearch}
+                      onChange={(e) => setTrayectoSearch(e.target.value)}
+                      onClick={(e) => e.stopPropagation()}
+                      style={{ width: '100%', boxSizing: 'border-box', background: isDarkMode ? 'rgba(15, 23, 42, 0.3)' : '#f8fafc', border: `1px solid ${isDarkMode ? 'rgba(255,255,255,0.1)' : '#cbd5e1'}`, borderRadius: '0.375rem', padding: '0.35rem 0.5rem', fontSize: '0.75rem', color: 'var(--text-primary)', outline: 'none', marginBottom: '0.5rem' }}
+                    />
+                    <div style={{ maxHeight: '180px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
+                      {getSortedOptions(catalogs.trayectos, manualFilters.trayecto, trayectoSearch).map(t => (
+                        <label key={t} style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', padding: '0.2rem 0', cursor: 'pointer', fontSize: '0.75rem', color: 'var(--text-primary)' }}><input type="checkbox" checked={manualFilters.trayecto.includes(t)} onChange={() => toggleManualFilter('trayecto', t)} /> {t}</label>
                       ))}
+                    </div>
+                    <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '0.5rem', borderTop: `1px solid ${isDarkMode ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.08)'}`, paddingTop: '0.4rem' }}>
+                      <button
+                        onClick={() => closeAndApplyFilter('trayecto')}
+                        style={{ padding: '0.3rem 0.75rem', fontSize: '0.7rem', background: '#3b82f6', color: '#ffffff', border: 'none', borderRadius: '0.3rem', fontWeight: 'bold', cursor: 'pointer' }}
+                      >
+                        Aplicar
+                      </button>
                     </div>
                   </motion.div>
                 )}</AnimatePresence>
               </div>
 
-              {/* RUTA */}
-              <div style={{ position: 'relative' }}>
-                <label style={{ color: 'var(--text-secondary)', fontSize: '0.65rem', fontWeight: 800, textTransform: 'uppercase', marginBottom: '0.3rem', display: 'block' }}>Ruta</label>
-                <button onClick={() => setIsRutaOpen(!isRutaOpen)} onBlur={() => setTimeout(() => setIsRutaOpen(false), 200)} style={{ ...INPUT_STYLE(isDarkMode), padding: '0.4rem 0.75rem', fontSize: '0.8rem', textAlign: 'left', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <span className="truncate">{manualFilters.ruta.length === 0 ? 'Todas' : `${manualFilters.ruta.length} sel.`}</span>
+              {/* RUTA -> Labeled as Trayecto */}
+              <div ref={rutaRef} style={{ position: 'relative' }}>
+                <label style={{ color: 'var(--text-secondary)', fontSize: '0.65rem', fontWeight: 800, textTransform: 'uppercase', marginBottom: '0.3rem', display: 'block' }}>Trayecto</label>
+                <button onClick={() => setIsRutaOpen(!isRutaOpen)} style={{ ...INPUT_STYLE(isDarkMode), padding: '0.4rem 0.75rem', fontSize: '0.8rem', textAlign: 'left', display: 'flex', justifyContent: 'space-between', alignItems: 'center', cursor: 'pointer', width: '100%' }}>
+                  <span className="truncate">{manualFilters.ruta.length === 0 ? 'Todos' : `${manualFilters.ruta.length} sel.`}</span>
                   <Filter size={12} />
                 </button>
                 <AnimatePresence>{isRutaOpen && (
-                  <motion.div initial={{ opacity: 0, y: -5 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -5 }} style={{ position: 'absolute', top: '100%', left: 0, right: 0, zIndex: 1000, background: isDarkMode ? '#1e293b' : '#ffffff', border: `1px solid ${isDarkMode ? 'rgba(255,255,255,0.1)' : '#cbd5e1'}`, borderRadius: '0.75rem', marginTop: '0.4rem', padding: '0.6rem', boxShadow: '0 10px 25px rgba(0,0,0,0.3)' }}>
+                  <motion.div initial={{ opacity: 0, y: -5 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -5 }} style={{ position: 'absolute', top: '100%', left: 0, right: 0, zIndex: 1000, background: isDarkMode ? '#1e293b' : '#ffffff', border: `1px solid ${isDarkMode ? 'rgba(255,255,255,0.1)' : '#cbd5e1'}`, borderRadius: '0.75rem', marginTop: '0.4rem', padding: '0.6rem', boxShadow: '0 10px 25px rgba(0,0,0,0.3)', width: '220px' }}>
                     <div style={{ display: 'flex', gap: '0.4rem', marginBottom: '0.5rem' }}>
                       <button onClick={() => handleSelectAllManual('ruta', true)} style={{ flex: 1, padding: '0.25rem', fontSize: '0.65rem', background: 'rgba(59,130,246,0.1)', color: '#3b82f6', border: 'none', borderRadius: '0.3rem', cursor: 'pointer' }}>Todos</button>
                       <button onClick={() => handleSelectAllManual('ruta', false)} style={{ flex: 1, padding: '0.25rem', fontSize: '0.65rem', background: 'rgba(0,0,0,0.05)', color: 'var(--text-secondary)', border: 'none', borderRadius: '0.3rem', cursor: 'pointer' }}>Limpiar</button>
                     </div>
-                    <div style={{ maxHeight: '180px', overflowY: 'auto' }}>
-                      {(catalogs.rutas || []).map(r => (
-                        <label key={r} style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', padding: '0.3rem 0', cursor: 'pointer', fontSize: '0.75rem' }}><input type="checkbox" checked={manualFilters.ruta.includes(r)} onChange={() => toggleManualFilter('ruta', r)} /> {r}</label>
+                    {/* BUSCADOR DE RUTA (TRAYECTO) */}
+                    <input
+                      type="text"
+                      placeholder="Buscar trayecto..."
+                      value={rutaSearch}
+                      onChange={(e) => setRutaSearch(e.target.value)}
+                      onClick={(e) => e.stopPropagation()}
+                      style={{ width: '100%', boxSizing: 'border-box', background: isDarkMode ? 'rgba(15, 23, 42, 0.3)' : '#f8fafc', border: `1px solid ${isDarkMode ? 'rgba(255,255,255,0.1)' : '#cbd5e1'}`, borderRadius: '0.375rem', padding: '0.35rem 0.5rem', fontSize: '0.75rem', color: 'var(--text-primary)', outline: 'none', marginBottom: '0.5rem' }}
+                    />
+                    <div style={{ maxHeight: '180px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
+                      {getSortedOptions(catalogs.rutas, manualFilters.ruta, rutaSearch).map(r => (
+                        <label key={r} style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', padding: '0.2rem 0', cursor: 'pointer', fontSize: '0.75rem', color: 'var(--text-primary)' }}><input type="checkbox" checked={manualFilters.ruta.includes(r)} onChange={() => toggleManualFilter('ruta', r)} /> {r}</label>
                       ))}
+                    </div>
+                    <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '0.5rem', borderTop: `1px solid ${isDarkMode ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.08)'}`, paddingTop: '0.4rem' }}>
+                      <button
+                        onClick={() => closeAndApplyFilter('ruta')}
+                        style={{ padding: '0.3rem 0.75rem', fontSize: '0.7rem', background: '#3b82f6', color: '#ffffff', border: 'none', borderRadius: '0.3rem', fontWeight: 'bold', cursor: 'pointer' }}
+                      >
+                        Aplicar
+                      </button>
                     </div>
                   </motion.div>
                 )}</AnimatePresence>
@@ -865,7 +1056,7 @@ const ViajesDashboard = () => {
                       <button onClick={() => handleSelectAllManual('conductor', false)} style={{ flex: 1, padding: '0.25rem', fontSize: '0.65rem', background: 'rgba(0,0,0,0.05)', color: 'var(--text-secondary)', border: 'none', borderRadius: '0.3rem', cursor: 'pointer' }}>Limpiar</button>
                     </div>
                     <div style={{ maxHeight: '180px', overflowY: 'auto' }}>
-                      {(catalogs.conductores || []).map(c => (
+                      {getSortedOptions(catalogs.conductores, manualFilters.conductor).map(c => (
                         <label key={c} style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', padding: '0.3rem 0', cursor: 'pointer', fontSize: '0.75rem' }}><input type="checkbox" checked={manualFilters.conductor.includes(c)} onChange={() => toggleManualFilter('conductor', c)} /> {c}</label>
                       ))}
                     </div>
@@ -887,7 +1078,7 @@ const ViajesDashboard = () => {
                       <button onClick={() => handleSelectAllManual('n_bus', false)} style={{ flex: 1, padding: '0.25rem', fontSize: '0.65rem', background: 'rgba(0,0,0,0.05)', color: 'var(--text-secondary)', border: 'none', borderRadius: '0.3rem', cursor: 'pointer' }}>Limpiar</button>
                     </div>
                     <div style={{ maxHeight: '180px', overflowY: 'auto' }}>
-                      {(catalogs.buses || []).map(b => (
+                      {getSortedOptions(catalogs.buses, manualFilters.n_bus).map(b => (
                         <label key={b} style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', padding: '0.3rem 0', cursor: 'pointer', fontSize: '0.75rem' }}><input type="checkbox" checked={manualFilters.n_bus.includes(b)} onChange={() => toggleManualFilter('n_bus', b)} /> Bus {b}</label>
                       ))}
                     </div>
@@ -909,7 +1100,7 @@ const ViajesDashboard = () => {
                       <button onClick={() => handleSelectAllManual('hora_salida', false)} style={{ flex: 1, padding: '0.25rem', fontSize: '0.65rem', background: 'rgba(0,0,0,0.05)', color: 'var(--text-secondary)', border: 'none', borderRadius: '0.3rem', cursor: 'pointer' }}>Limpiar</button>
                     </div>
                     <div style={{ maxHeight: '180px', overflowY: 'auto' }}>
-                      {(catalogs.horas_salida || []).map(h => (
+                      {getSortedOptions(catalogs.horas_salida, manualFilters.hora_salida).map(h => (
                         <label key={h} style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', padding: '0.3rem 0', cursor: 'pointer', fontSize: '0.75rem' }}><input type="checkbox" checked={manualFilters.hora_salida.includes(h)} onChange={() => toggleManualFilter('hora_salida', h)} /> {h} hrs</label>
                       ))}
                     </div>
@@ -939,9 +1130,20 @@ const ViajesDashboard = () => {
           transition={{ duration: 0.4 }}
         >
           {/* COMPARATIVA MENSUAL DE RENDIMIENTO */}
-          <div style={{ ...CARD(isDarkMode), marginBottom: '2.5rem', border: isDarkMode ? '1px solid rgba(59,130,246,0.2)' : '1px solid rgba(59,130,246,0.1)' }}>
+          <div style={{
+            ...CARD(isDarkMode),
+            marginBottom: '2.5rem',
+            border: isComparisonExpanded
+              ? (isDarkMode ? '1px solid rgba(59,130,246,0.2)' : '1px solid rgba(59,130,246,0.15)')
+              : (isDarkMode ? '1px solid rgba(255,255,255,0.05)' : '1px solid rgba(0,0,0,0.05)'),
+            background: isComparisonExpanded
+              ? (isDarkMode ? 'rgba(30, 41, 59, 0.95)' : 'var(--card-bg)')
+              : (isDarkMode ? 'rgba(30, 41, 59, 0.3)' : 'rgba(255, 255, 255, 0.5)'),
+            padding: '1.25rem 1.5rem',
+            transition: 'all 0.3s ease'
+          }}>
             {/* Section Header */}
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '2rem', flexWrap: 'wrap', gap: '1rem' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '1rem' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
                 <div style={{ width: 38, height: 38, borderRadius: '0.75rem', background: 'rgba(59,130,246,0.15)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                   <Activity size={20} style={{ color: '#3b82f6' }} />
@@ -952,144 +1154,174 @@ const ViajesDashboard = () => {
                 </div>
               </div>
 
-              {/* Month selectors */}
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-                <select
-                  value={monthA}
-                  onChange={(e) => setMonthA(e.target.value)}
-                  style={{ ...INPUT_STYLE(isDarkMode), width: 'auto', padding: '0.5rem 1.5rem 0.5rem 1rem', cursor: 'pointer' }}
-                >
-                  {monthOptions.map(o => (
-                    <option key={o.value} value={o.value} disabled={o.value === monthB}>
-                      {o.label}
-                    </option>
-                  ))}
-                </select>
-                <span style={{ color: 'var(--text-secondary)', fontSize: '0.8rem', fontWeight: 700 }}>vs</span>
-                <select
-                  value={monthB}
-                  onChange={(e) => setMonthB(e.target.value)}
-                  style={{ ...INPUT_STYLE(isDarkMode), width: 'auto', padding: '0.5rem 1.5rem 0.5rem 1rem', cursor: 'pointer' }}
-                >
-                  {monthOptions.map(o => (
-                    <option key={o.value} value={o.value} disabled={o.value === monthA}>
-                      {o.label}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </div>
-
-            {compError && (
-              <div style={{ color: '#f43f5e', fontSize: '0.9rem', marginBottom: '1.5rem', fontWeight: 600 }}>
-                ⚠️ {compError}
-              </div>
-            )}
-
-            {/* 6 Grid cards */}
-            <div style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fit, minmax(310px, 1fr))',
-              gap: '1.25rem',
-              marginBottom: '2.5rem'
-            }}>
-              {renderCompCard('Boletos Totales', Ticket, compStatsA?.total_boletos || 0, compStatsB?.total_boletos || 0)}
-              {renderCompCard('Ventas Oficina', DollarSign, compStatsA?.total_venta_boleteria || 0, compStatsB?.total_venta_boleteria || 0, true)}
-              {renderCompCard('Ventas Ruta', DollarSign, compStatsA?.total_venta_ruta || 0, compStatsB?.total_venta_ruta || 0, true)}
-              {renderCompCard('Ventas Totales', DollarSign, (compStatsA?.total_venta_general || 0), (compStatsB?.total_venta_general || 0), true)}
-              {renderCompCard('Ocupación Promedio', Activity, compStatsA?.ocupacion_promedio_dia || 0, compStatsB?.ocupacion_promedio_dia || 0, false, true)}
-              {renderCompCard('Cantidad de Viajes', MapPin, compStatsA?.cantidad_viajes || 0, compStatsB?.cantidad_viajes || 0)}
-            </div>
-
-            {/* Double Bar Chart */}
-            <div style={{ borderTop: isDarkMode ? '1px solid rgba(255,255,255,0.05)' : '1px solid rgba(0,0,0,0.05)', paddingTop: '2rem' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem', flexWrap: 'wrap', gap: '1rem' }}>
-                <div>
-                  <h4 style={{ color: 'var(--text-primary)', fontSize: '1rem', fontWeight: 800, margin: 0 }}>Rendimiento Promedio por Día de la Semana</h4>
-                  <p style={{ color: 'var(--text-secondary)', fontSize: '0.75rem', margin: '0.1rem 0 0' }}>Comparación de rendimiento diario promedio (Ventas u Ocupación) entre ambos meses</p>
-                </div>
-
-                {/* Toggle sales / occupancy */}
-                <div style={{ display: 'flex', background: 'rgba(30, 41, 59, 0.5)', padding: '0.25rem', borderRadius: '0.75rem', border: '1px solid rgba(255,255,255,0.1)' }}>
-                  <button
-                    onClick={() => setCompMetric('ventas')}
-                    style={{
-                      padding: '0.4rem 1rem', borderRadius: '0.6rem', border: 'none', cursor: 'pointer',
-                      fontSize: '0.75rem', fontWeight: 700, transition: 'all 0.2s',
-                      background: compMetric === 'ventas' ? '#3b82f6' : 'transparent',
-                      color: compMetric === 'ventas' ? '#fff' : 'var(--text-secondary)'
-                    }}
-                  >
-                    Ventas
-                  </button>
-                  <button
-                    onClick={() => setCompMetric('ocupacion')}
-                    style={{
-                      padding: '0.4rem 1rem', borderRadius: '0.6rem', border: 'none', cursor: 'pointer',
-                      fontSize: '0.75rem', fontWeight: 700, transition: 'all 0.2s',
-                      background: compMetric === 'ocupacion' ? '#3b82f6' : 'transparent',
-                      color: compMetric === 'ocupacion' ? '#fff' : 'var(--text-secondary)'
-                    }}
-                  >
-                    Ocupación
-                  </button>
-                </div>
-              </div>
-
-              <div style={{ height: 350, minWidth: 0, position: 'relative' }}>
-                {compLoading ? (
-                  <Skeleton h="100%" />
-                ) : (
-                  <ResponsiveContainer width="100%" height="100%">
-                    <BarChart data={
-                      ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'].map(day => {
-                        const dA = compDailyA.find(d => d.dia_semana === day) || {};
-                        const dB = compDailyB.find(d => d.dia_semana === day) || {};
-                        return {
-                          dia_semana: day,
-                          valA: compMetric === 'ventas'
-                            ? (dA.venta_boleteria_avg || 0) + (dA.venta_ruta_avg || 0)
-                            : (dA.ocupacion_avg || 0),
-                          valB: compMetric === 'ventas'
-                            ? (dB.venta_boleteria_avg || 0) + (dB.venta_ruta_avg || 0)
-                            : (dB.ocupacion_avg || 0)
-                        };
-                      })
-                    } margin={{ bottom: 20 }}>
-                      <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={isDarkMode ? 'rgba(255,255,255,0.02)' : 'rgba(0,0,0,0.02)'} />
-                      <XAxis dataKey="dia_semana" axisLine={{ stroke: '#475569', strokeWidth: 1 }} tickLine={false} tick={{ fill: isDarkMode ? '#e2e8f0' : '#475569', fontSize: 12, fontWeight: 700 }} />
-                      <YAxis
-                        axisLine={{ stroke: '#475569', strokeWidth: 1 }}
-                        tickLine={false}
-                        tick={{ fill: isDarkMode ? '#94a3b8' : '#475569', fontSize: 10 }}
-                        tickFormatter={val => compMetric === 'ventas' ? formatYAxis(val) : `${val}%`}
-                      />
-                      <Tooltip
-                        contentStyle={{
-                          background: isDarkMode ? 'rgba(15, 23, 42, 0.95)' : 'rgba(255, 255, 255, 0.95)',
-                          backdropFilter: 'blur(12px)',
-                          WebkitBackdropFilter: 'blur(12px)',
-                          border: isDarkMode ? '1px solid rgba(255,255,255,0.1)' : '1px solid rgba(0,0,0,0.1)',
-                          borderRadius: 12,
-                          boxShadow: '0 10px 30px rgba(0,0,0,0.15)',
-                          fontSize: '0.85rem',
-                          color: isDarkMode ? '#f8fafc' : '#0f172a'
-                        }}
-                        labelStyle={{ fontWeight: 'bold', color: isDarkMode ? '#94a3b8' : '#475569' }}
-                        itemStyle={{ color: isDarkMode ? '#f8fafc' : '#0f172a' }}
-                        formatter={(value) => compMetric === 'ventas'
-                          ? value.toLocaleString('es-CL', { style: 'currency', currency: 'CLP', maximumFractionDigits: 0 })
-                          : `${value.toFixed(1)}%`
-                        }
-                      />
-                      <Legend iconType="circle" wrapperStyle={{ fontSize: 12, color: 'var(--text-secondary)', paddingTop: 10 }} />
-                      <Bar name={labelMonthA} dataKey="valA" fill="#3b82f6" radius={[6, 6, 0, 0]} barSize={16} />
-                      <Bar name={labelMonthB} dataKey="valB" fill="#10b981" radius={[6, 6, 0, 0]} barSize={16} />
-                    </BarChart>
-                  </ResponsiveContainer>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
+                {isComparisonExpanded && (
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+                    <select
+                      value={monthA}
+                      onChange={(e) => setMonthA(e.target.value)}
+                      style={{ ...INPUT_STYLE(isDarkMode), width: 'auto', padding: '0.5rem 1.5rem 0.5rem 1rem', cursor: 'pointer' }}
+                    >
+                      {monthOptions.map(o => (
+                        <option key={o.value} value={o.value} disabled={o.value === monthB}>
+                          {o.label}
+                        </option>
+                      ))}
+                    </select>
+                    <span style={{ color: 'var(--text-secondary)', fontSize: '0.8rem', fontWeight: 700 }}>vs</span>
+                    <select
+                      value={monthB}
+                      onChange={(e) => setMonthB(e.target.value)}
+                      style={{ ...INPUT_STYLE(isDarkMode), width: 'auto', padding: '0.5rem 1.5rem 0.5rem 1rem', cursor: 'pointer' }}
+                    >
+                      {monthOptions.map(o => (
+                        <option key={o.value} value={o.value} disabled={o.value === monthA}>
+                          {o.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
                 )}
+                
+                <button
+                  onClick={() => setIsComparisonExpanded(!isComparisonExpanded)}
+                  style={{
+                    background: '#3b82f6',
+                    color: '#ffffff',
+                    border: 'none',
+                    borderRadius: '0.75rem',
+                    padding: '0.5rem 1.25rem',
+                    fontSize: '0.8rem',
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '0.5rem',
+                    transition: 'all 0.2s ease',
+                    boxShadow: '0 4px 12px rgba(59,130,246,0.2)'
+                  }}
+                >
+                  {isComparisonExpanded ? 'Contraer' : 'Comparar Meses'}
+                  <span style={{ transform: isComparisonExpanded ? 'rotate(180deg)' : 'rotate(0deg)', transition: 'transform 0.2s ease', display: 'inline-block', fontSize: '0.75rem' }}>▼</span>
+                </button>
               </div>
             </div>
+
+            {/* EXPANDABLE CONTENT */}
+            <AnimatePresence initial={false}>
+              {isComparisonExpanded && (
+                <motion.div
+                  initial={{ height: 0, opacity: 0, overflow: 'hidden' }}
+                  animate={{ height: 'auto', opacity: 1 }}
+                  exit={{ height: 0, opacity: 0 }}
+                  transition={{ duration: 0.3, ease: 'easeInOut' }}
+                  style={{ overflow: 'hidden', marginTop: '2rem' }}
+                >
+                  {compError && (
+                    <div style={{ color: '#f43f5e', fontSize: '0.9rem', marginBottom: '1.5rem', fontWeight: 600 }}>
+                      ⚠️ {compError}
+                    </div>
+                  )}
+
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '1rem', marginBottom: '2rem' }}>
+                    {renderCompCard('Boletos Totales', Ticket, compStatsA?.total_boletos || 0, compStatsB?.total_boletos || 0)}
+                    {renderCompCard('Ventas Oficina', DollarSign, compStatsA?.total_venta_boleteria || 0, compStatsB?.total_venta_boleteria || 0, true)}
+                    {renderCompCard('Ventas Ruta', DollarSign, compStatsA?.total_venta_ruta || 0, compStatsB?.total_venta_ruta || 0, true)}
+                    {renderCompCard('Ventas Totales', DollarSign, (compStatsA?.total_venta_general || 0), (compStatsB?.total_venta_general || 0), true)}
+                    {renderCompCard('Ocupación Promedio', Activity, compStatsA?.ocupacion_promedio_dia || 0, compStatsB?.ocupacion_promedio_dia || 0, false, true)}
+                    {renderCompCard('Cantidad de Viajes', MapPin, compStatsA?.cantidad_viajes || 0, compStatsB?.cantidad_viajes || 0)}
+                  </div>
+
+                  <div style={{ borderTop: isDarkMode ? '1px solid rgba(255,255,255,0.05)' : '1px solid rgba(0,0,0,0.05)', paddingTop: '2rem' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem', flexWrap: 'wrap', gap: '1rem' }}>
+                      <div>
+                        <h4 style={{ color: 'var(--text-primary)', fontSize: '1rem', fontWeight: 800, margin: 0 }}>Rendimiento Promedio por Día de la Semana</h4>
+                        <p style={{ color: 'var(--text-secondary)', fontSize: '0.75rem', margin: '0.1rem 0 0' }}>Comparación de rendimiento diario promedio (Ventas u Ocupación) entre ambos meses</p>
+                      </div>
+
+                      <div style={{ display: 'flex', background: 'rgba(30, 41, 59, 0.5)', padding: '0.25rem', borderRadius: '0.75rem', border: '1px solid rgba(255,255,255,0.1)' }}>
+                        <button
+                          onClick={() => setCompMetric('ventas')}
+                          style={{
+                            padding: '0.4rem 1rem', borderRadius: '0.6rem', border: 'none', cursor: 'pointer',
+                            fontSize: '0.75rem', fontWeight: 700, transition: 'all 0.2s',
+                            background: compMetric === 'ventas' ? '#3b82f6' : 'transparent',
+                            color: compMetric === 'ventas' ? '#fff' : 'var(--text-secondary)'
+                          }}
+                        >
+                          Ventas
+                        </button>
+                        <button
+                          onClick={() => setCompMetric('ocupacion')}
+                          style={{
+                            padding: '0.4rem 1rem', borderRadius: '0.6rem', border: 'none', cursor: 'pointer',
+                            fontSize: '0.75rem', fontWeight: 700, transition: 'all 0.2s',
+                            background: compMetric === 'ocupacion' ? '#3b82f6' : 'transparent',
+                            color: compMetric === 'ocupacion' ? '#fff' : 'var(--text-secondary)'
+                          }}
+                        >
+                          Ocupación
+                        </button>
+                      </div>
+                    </div>
+
+                    <div style={{ height: 350, minWidth: 0, position: 'relative' }}>
+                      {compLoading ? (
+                        <Skeleton h="100%" />
+                      ) : (
+                        <ResponsiveContainer width="100%" height="100%">
+                          <BarChart data={
+                            ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'].map(day => {
+                              const dA = compDailyA.find(d => d.dia_semana === day) || {};
+                              const dB = compDailyB.find(d => d.dia_semana === day) || {};
+                              return {
+                                dia_semana: day,
+                                valA: compMetric === 'ventas'
+                                  ? (dA.venta_boleteria_avg || 0) + (dA.venta_ruta_avg || 0)
+                                  : (dA.ocupacion_avg || 0),
+                                valB: compMetric === 'ventas'
+                                  ? (dB.venta_boleteria_avg || 0) + (dB.venta_ruta_avg || 0)
+                                  : (dB.ocupacion_avg || 0)
+                              };
+                            })
+                          } margin={{ bottom: 20 }}>
+                            <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={isDarkMode ? 'rgba(255,255,255,0.02)' : 'rgba(0,0,0,0.02)'} />
+                            <XAxis dataKey="dia_semana" axisLine={{ stroke: '#475569', strokeWidth: 1 }} tickLine={false} tick={{ fill: isDarkMode ? '#e2e8f0' : '#475569', fontSize: 12, fontWeight: 700 }} />
+                            <YAxis
+                              axisLine={{ stroke: '#475569', strokeWidth: 1 }}
+                              tickLine={false}
+                              tick={{ fill: isDarkMode ? '#94a3b8' : '#475569', fontSize: 10 }}
+                              tickFormatter={val => compMetric === 'ventas' ? formatYAxis(val) : `${val}%`}
+                            />
+                            <Tooltip
+                              contentStyle={{
+                                background: isDarkMode ? 'rgba(15, 23, 42, 0.95)' : 'rgba(255, 255, 255, 0.95)',
+                                backdropFilter: 'blur(12px)',
+                                WebkitBackdropFilter: 'blur(12px)',
+                                border: isDarkMode ? '1px solid rgba(255,255,255,0.1)' : '1px solid rgba(0,0,0,0.1)',
+                                borderRadius: 12,
+                                boxShadow: '0 10px 30px rgba(0,0,0,0.15)',
+                                fontSize: '0.85rem',
+                                color: isDarkMode ? '#f8fafc' : '#0f172a'
+                              }}
+                              labelStyle={{ fontWeight: 'bold', color: isDarkMode ? '#94a3b8' : '#475569' }}
+                              itemStyle={{ color: isDarkMode ? '#f8fafc' : '#0f172a' }}
+                              formatter={(value) => compMetric === 'ventas'
+                                ? value.toLocaleString('es-CL', { style: 'currency', currency: 'CLP', maximumFractionDigits: 0 })
+                                : `${value.toFixed(1)}%`
+                              }
+                            />
+                            <Legend iconType="circle" wrapperStyle={{ fontSize: 12, color: 'var(--text-secondary)', paddingTop: 10 }} />
+                            <Bar name={labelMonthA} dataKey="valA" fill="#3b82f6" radius={[6, 6, 0, 0]} barSize={16} />
+                            <Bar name={labelMonthB} dataKey="valB" fill="#10b981" radius={[6, 6, 0, 0]} barSize={16} />
+                          </BarChart>
+                        </ResponsiveContainer>
+                      )}
+                    </div>
+                  </div>
+                </motion.div>
+              )}
+            </AnimatePresence>
           </div>
 
           {/* ANALYTICS ROW 1 */}
@@ -1202,74 +1434,81 @@ const ViajesDashboard = () => {
                 </button>
               </div>
               <div style={{
-                height: Math.max(320, routeAnalytics.length * 35),
-                minHeight: 320,
-                minWidth: 0,
+                height: 480,
+                overflowY: 'auto',
+                overflowX: 'hidden',
+                paddingRight: '0.5rem',
                 position: 'relative'
               }}>
-                {loadingCharts ? <Skeleton h="100%" /> : (
-                  <ResponsiveContainer width="100%" height="100%">
-                    <BarChart
-                      data={[...routeAnalytics].sort((a, b) => b[ticketMetric] - a[ticketMetric])}
-                      layout="vertical"
-                      margin={{ left: 20, right: 40 }}
-                    >
-                      <defs>
-                        <linearGradient id="colorBoletoTotales" x1="0" y1="0" x2="1" y2="0">
-                          <stop offset="0%" stopColor="#8b5cf6" stopOpacity={0.25} />
-                          <stop offset="100%" stopColor="#8b5cf6" stopOpacity={0.9} />
-                        </linearGradient>
-                        <linearGradient id="colorBoletoOficina" x1="0" y1="0" x2="1" y2="0">
-                          <stop offset="0%" stopColor="#3b82f6" stopOpacity={0.25} />
-                          <stop offset="100%" stopColor="#3b82f6" stopOpacity={0.9} />
-                        </linearGradient>
-                        <linearGradient id="colorBoletoRuta" x1="0" y1="0" x2="1" y2="0">
-                          <stop offset="0%" stopColor="#10b981" stopOpacity={0.25} />
-                          <stop offset="100%" stopColor="#10b981" stopOpacity={0.9} />
-                        </linearGradient>
-                      </defs>
-                      <CartesianGrid strokeDasharray="3 3" horizontal={false} vertical={true} stroke={isDarkMode ? 'rgba(255,255,255,0.02)' : 'rgba(0,0,0,0.02)'} />
-                      <XAxis type="number" axisLine={{ stroke: '#475569', strokeWidth: 1 }} tickLine={false} tick={{ fill: isDarkMode ? '#94a3b8' : '#475569', fontSize: 10 }} />
-                      <YAxis
-                        dataKey="trayecto"
-                        type="category"
-                        axisLine={{ stroke: '#475569', strokeWidth: 1 }}
-                        tickLine={false}
-                        tick={{ fill: isDarkMode ? '#e2e8f0' : '#475569', fontSize: 10, fontWeight: 600 }}
-                        width={180}
-                      />
-                      <Tooltip
-                        contentStyle={{ 
-                          background: isDarkMode ? 'rgba(15, 23, 42, 0.95)' : 'rgba(255, 255, 255, 0.95)', 
-                          backdropFilter: 'blur(12px)',
-                          WebkitBackdropFilter: 'blur(12px)',
-                          border: isDarkMode ? '1px solid rgba(255,255,255,0.1)' : '1px solid rgba(0,0,0,0.1)', 
-                          borderRadius: 12, 
-                          boxShadow: '0 10px 30px rgba(0,0,0,0.15)',
-                          fontSize: '0.85rem',
-                          color: isDarkMode ? '#f8fafc' : '#0f172a'
-                        }}
-                        labelStyle={{ fontWeight: 'bold', color: isDarkMode ? '#94a3b8' : '#475569' }}
-                        itemStyle={{ color: isDarkMode ? '#f8fafc' : '#0f172a' }}
-                        formatter={(value) => [`${value.toLocaleString()} boletos`, ticketMetric === 'boletos_totales' ? 'Total' : (ticketMetric === 'boletos_oficina' ? 'Oficina' : 'Ruta')]}
-                      />
-                      <Bar name="Boletos" dataKey={ticketMetric} radius={[0, 6, 6, 0]}>
-                        {routeAnalytics.map((entry, index) => {
-                          const fillUrl = ticketMetric === 'boletos_totales' ? 'url(#colorBoletoTotales)' : (ticketMetric === 'boletos_oficina' ? 'url(#colorBoletoOficina)' : 'url(#colorBoletoRuta)');
-                          const strokeColor = ticketMetric === 'boletos_totales' ? '#8b5cf6' : (ticketMetric === 'boletos_oficina' ? '#3b82f6' : '#10b981');
-                          return (
-                            <Cell 
-                              key={`cell-${index}`} 
-                              fill={fillUrl} 
-                              stroke={strokeColor}
-                              strokeWidth={1}
-                            />
-                          );
-                        })}
-                      </Bar>
-                    </BarChart>
-                  </ResponsiveContainer>
-                )}
+                <div style={{
+                  height: Math.max(460, routeAnalytics.length * 35),
+                  minWidth: 0,
+                  position: 'relative'
+                }}>
+                  {loadingCharts ? <Skeleton h="100%" /> : (
+                    <ResponsiveContainer width="100%" height="100%">
+                      <BarChart
+                        data={[...routeAnalytics].sort((a, b) => b[ticketMetric] - a[ticketMetric])}
+                        layout="vertical"
+                        margin={{ left: 20, right: 40 }}
+                      >
+                        <defs>
+                          <linearGradient id="colorBoletoTotales" x1="0" y1="0" x2="1" y2="0">
+                            <stop offset="0%" stopColor="#8b5cf6" stopOpacity={0.25} />
+                            <stop offset="100%" stopColor="#8b5cf6" stopOpacity={0.9} />
+                          </linearGradient>
+                          <linearGradient id="colorBoletoOficina" x1="0" y1="0" x2="1" y2="0">
+                            <stop offset="0%" stopColor="#3b82f6" stopOpacity={0.25} />
+                            <stop offset="100%" stopColor="#3b82f6" stopOpacity={0.9} />
+                          </linearGradient>
+                          <linearGradient id="colorBoletoRuta" x1="0" y1="0" x2="1" y2="0">
+                            <stop offset="0%" stopColor="#10b981" stopOpacity={0.25} />
+                            <stop offset="100%" stopColor="#10b981" stopOpacity={0.9} />
+                          </linearGradient>
+                        </defs>
+                        <CartesianGrid strokeDasharray="3 3" horizontal={false} vertical={true} stroke={isDarkMode ? 'rgba(255,255,255,0.02)' : 'rgba(0,0,0,0.02)'} />
+                        <XAxis type="number" axisLine={{ stroke: '#475569', strokeWidth: 1 }} tickLine={false} tick={{ fill: isDarkMode ? '#94a3b8' : '#475569', fontSize: 10 }} />
+                        <YAxis
+                          dataKey="trayecto"
+                          type="category"
+                          axisLine={{ stroke: '#475569', strokeWidth: 1 }}
+                          tickLine={false}
+                          tick={{ fill: isDarkMode ? '#e2e8f0' : '#475569', fontSize: 10, fontWeight: 600 }}
+                          width={180}
+                        />
+                        <Tooltip
+                          contentStyle={{ 
+                            background: isDarkMode ? 'rgba(15, 23, 42, 0.95)' : 'rgba(255, 255, 255, 0.95)', 
+                            backdropFilter: 'blur(12px)',
+                            WebkitBackdropFilter: 'blur(12px)',
+                            border: isDarkMode ? '1px solid rgba(255,255,255,0.1)' : '1px solid rgba(0,0,0,0.1)', 
+                            borderRadius: 12, 
+                            boxShadow: '0 10px 30px rgba(0,0,0,0.15)',
+                            fontSize: '0.85rem',
+                            color: isDarkMode ? '#f8fafc' : '#0f172a'
+                          }}
+                          labelStyle={{ fontWeight: 'bold', color: isDarkMode ? '#94a3b8' : '#475569' }}
+                          itemStyle={{ color: isDarkMode ? '#f8fafc' : '#0f172a' }}
+                          formatter={(value) => [`${value.toLocaleString()} boletos`, ticketMetric === 'boletos_totales' ? 'Total' : (ticketMetric === 'boletos_oficina' ? 'Oficina' : 'Ruta')]}
+                        />
+                        <Bar name="Boletos" dataKey={ticketMetric} radius={[0, 6, 6, 0]}>
+                          {routeAnalytics.map((entry, index) => {
+                            const fillUrl = ticketMetric === 'boletos_totales' ? 'url(#colorBoletoTotales)' : (ticketMetric === 'boletos_oficina' ? 'url(#colorBoletoOficina)' : 'url(#colorBoletoRuta)');
+                            const strokeColor = ticketMetric === 'boletos_totales' ? '#8b5cf6' : (ticketMetric === 'boletos_oficina' ? '#3b82f6' : '#10b981');
+                            return (
+                              <Cell 
+                                key={`cell-${index}`} 
+                                fill={fillUrl} 
+                                stroke={strokeColor}
+                                strokeWidth={1}
+                              />
+                            );
+                          })}
+                        </Bar>
+                      </BarChart>
+                    </ResponsiveContainer>
+                  )}
+                </div>
               </div>
             </div>
           )}
@@ -1425,7 +1664,7 @@ const ViajesDashboard = () => {
 
           {/* DETALLE CRONOLÓGICO POR VIAJE */}
           <div style={{ ...CARD(isDarkMode), minHeight: 450, position: 'relative', border: '1px solid rgba(255,255,255,0.1)', marginTop: '2rem' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '2rem' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '2rem', flexWrap: 'wrap', gap: '1rem' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
                 <div style={{ width: 34, height: 34, borderRadius: '0.6rem', background: 'rgba(16,185,129,0.15)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                   <Activity size={18} style={{ color: '#10b981' }} />
@@ -1436,33 +1675,205 @@ const ViajesDashboard = () => {
                 </div>
               </div>
 
-              <div style={{ position: 'relative' }}>
-                <select
-                  value={selectedConductor}
-                  onChange={(e) => setSelectedConductor(e.target.value)}
-                  style={{
-                    ...INPUT_STYLE(isDarkMode),
-                    minWidth: '220px',
-                    cursor: 'pointer',
-                    appearance: 'none',
-                    paddingRight: '2.5rem'
-                  }}
-                >
-                  <option value="">Seleccionar Conductor...</option>
-                  {[...conductorData].sort((a, b) => a.name.localeCompare(b.name)).map(c => (
-                    <option key={c.name} value={c.name}>{c.name}</option>
-                  ))}
-                </select>
-                <div style={{ position: 'absolute', right: '1rem', top: '50%', transform: 'translateY(-50%)', pointerEvents: 'none', color: isDarkMode ? 'rgba(255,255,255,0.5)' : '#64748b' }}>
-                  <Users size={14} />
+              <div style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
+                {/* Metric Selector for Comparison */}
+                {selectedConductors.length > 1 && (
+                  <div style={{ display: 'flex', background: isDarkMode ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.05)', borderRadius: '0.5rem', padding: '2px' }}>
+                    <button
+                      onClick={() => setComparisonMetric('boletos_oficina')}
+                      style={{
+                        padding: '0.3rem 0.75rem',
+                        fontSize: '0.7rem',
+                        borderRadius: '0.4rem',
+                        border: 'none',
+                        cursor: 'pointer',
+                        background: comparisonMetric === 'boletos_oficina' ? '#10b981' : 'transparent',
+                        color: comparisonMetric === 'boletos_oficina' ? '#ffffff' : 'var(--text-secondary)',
+                        fontWeight: 'bold',
+                        transition: 'all 0.2s'
+                      }}
+                    >
+                      Boletos Oficina
+                    </button>
+                    <button
+                      onClick={() => setComparisonMetric('boletos_ruta')}
+                      style={{
+                        padding: '0.3rem 0.75rem',
+                        fontSize: '0.7rem',
+                        borderRadius: '0.4rem',
+                        border: 'none',
+                        cursor: 'pointer',
+                        background: comparisonMetric === 'boletos_ruta' ? '#10b981' : 'transparent',
+                        color: comparisonMetric === 'boletos_ruta' ? '#ffffff' : 'var(--text-secondary)',
+                        fontWeight: 'bold',
+                        transition: 'all 0.2s'
+                      }}
+                    >
+                      Boletos Ruta
+                    </button>
+                    <button
+                      onClick={() => setComparisonMetric('ocupacion')}
+                      style={{
+                        padding: '0.3rem 0.75rem',
+                        fontSize: '0.7rem',
+                        borderRadius: '0.4rem',
+                        border: 'none',
+                        cursor: 'pointer',
+                        background: comparisonMetric === 'ocupacion' ? '#10b981' : 'transparent',
+                        color: comparisonMetric === 'ocupacion' ? '#ffffff' : 'var(--text-secondary)',
+                        fontWeight: 'bold',
+                        transition: 'all 0.2s'
+                      }}
+                    >
+                      Ocupación
+                    </button>
+                  </div>
+                )}
+
+                {/* Dropdown Checklist for Conductores */}
+                <div ref={individualConductorRef} style={{ position: 'relative' }}>
+                  <button
+                    onClick={() => setIsIndividualConductorOpen(!isIndividualConductorOpen)}
+                    style={{
+                      ...INPUT_STYLE(isDarkMode),
+                      minWidth: '240px',
+                      padding: '0.4rem 2.5rem 0.4rem 0.75rem',
+                      fontSize: '0.8rem',
+                      textAlign: 'left',
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      cursor: 'pointer',
+                      position: 'relative'
+                    }}
+                  >
+                    <span className="truncate" style={{ maxWidth: '180px' }}>
+                      {selectedConductors.length === 0
+                        ? 'Seleccionar Conductor...'
+                        : selectedConductors.length === 1
+                          ? selectedConductors[0]
+                          : `${selectedConductors.length} cond. seleccionados`}
+                    </span>
+                    <Users size={14} style={{ position: 'absolute', right: '1rem', color: isDarkMode ? 'rgba(255,255,255,0.5)' : '#64748b' }} />
+                  </button>
+                  <AnimatePresence>
+                    {isIndividualConductorOpen && (
+                      <motion.div
+                        initial={{ opacity: 0, y: -5 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        exit={{ opacity: 0, y: -5 }}
+                        style={{
+                          position: 'absolute',
+                          top: '100%',
+                          right: 0,
+                          zIndex: 1000,
+                          background: isDarkMode ? '#1e293b' : '#ffffff',
+                          border: `1px solid ${isDarkMode ? 'rgba(255,255,255,0.1)' : '#cbd5e1'}`,
+                          borderRadius: '0.75rem',
+                          marginTop: '0.4rem',
+                          padding: '0.6rem',
+                          boxShadow: '0 10px 25px rgba(0,0,0,0.3)',
+                          width: '260px'
+                        }}
+                      >
+                        <div style={{ display: 'flex', gap: '0.4rem', marginBottom: '0.5rem' }}>
+                          <button
+                            onClick={() => setSelectedConductors(conductorData.map(c => c.name))}
+                            style={{
+                              flex: 1,
+                              padding: '0.25rem',
+                              fontSize: '0.65rem',
+                              background: 'rgba(59,130,246,0.1)',
+                              color: '#3b82f6',
+                              border: 'none',
+                              borderRadius: '0.3rem',
+                              cursor: 'pointer'
+                            }}
+                          >
+                            Todos
+                          </button>
+                          <button
+                            onClick={() => setSelectedConductors([])}
+                            style={{
+                              flex: 1,
+                              padding: '0.25rem',
+                              fontSize: '0.65rem',
+                              background: 'rgba(0,0,0,0.05)',
+                              color: 'var(--text-secondary)',
+                              border: 'none',
+                              borderRadius: '0.3rem',
+                              cursor: 'pointer'
+                            }}
+                          >
+                            Limpiar
+                          </button>
+                        </div>
+                        <input
+                          type="text"
+                          placeholder="Buscar conductor..."
+                          value={individualConductorSearch}
+                          onChange={(e) => setIndividualConductorSearch(e.target.value)}
+                          onClick={(e) => e.stopPropagation()}
+                          style={{
+                            width: '100%',
+                            boxSizing: 'border-box',
+                            background: isDarkMode ? 'rgba(15, 23, 42, 0.3)' : '#f8fafc',
+                            border: `1px solid ${isDarkMode ? 'rgba(255,255,255,0.1)' : '#cbd5e1'}`,
+                            borderRadius: '0.375rem',
+                            padding: '0.35rem 0.5rem',
+                            fontSize: '0.75rem',
+                            color: 'var(--text-primary)',
+                            outline: 'none',
+                            marginBottom: '0.5rem'
+                          }}
+                        />
+                        <div style={{ maxHeight: '180px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
+                          {getSortedOptions(
+                            conductorData.map(c => c.name),
+                            selectedConductors,
+                            individualConductorSearch
+                          ).map(name => {
+                            const isChecked = selectedConductors.includes(name);
+                            return (
+                              <label
+                                key={name}
+                                style={{
+                                  display: 'flex',
+                                  alignItems: 'center',
+                                  gap: '0.4rem',
+                                  padding: '0.2rem 0',
+                                  cursor: 'pointer',
+                                  fontSize: '0.75rem',
+                                  color: 'var(--text-primary)'
+                                }}
+                              >
+                                <input
+                                  type="checkbox"
+                                  checked={isChecked}
+                                  onChange={() => {
+                                    setSelectedConductors(prev =>
+                                      isChecked
+                                        ? prev.filter(n => n !== name)
+                                        : [...prev, name]
+                                    );
+                                  }}
+                                />
+                                <span className="truncate">{name}</span>
+                              </label>
+                            );
+                          })}
+                        </div>
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
                 </div>
               </div>
             </div>
 
-            {selectedConductor && (
+            {selectedConductors.length > 0 && (
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(120px, 1fr))', gap: '1rem', marginBottom: '2rem' }}>
                 {(() => {
-                  const selectedTrips = tripData.filter(t => t.conductor === selectedConductor);
+                  const selectedTrips = tripData.filter(t => selectedConductors.includes(t.conductor));
                   const totalOfi = selectedTrips.reduce((acc, t) => acc + t.office, 0);
                   const totalRuta = selectedTrips.reduce((acc, t) => acc + t.route, 0);
                   const avg = selectedTrips.length ? ((totalOfi + totalRuta) / selectedTrips.length).toFixed(1) : 0;
@@ -1493,74 +1904,130 @@ const ViajesDashboard = () => {
               </div>
             )}
 
-            {!selectedConductor ? (
+            {selectedConductors.length === 0 ? (
               <div style={{ height: 300, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', color: 'var(--text-secondary)', background: isDarkMode ? 'rgba(255,255,255,0.02)' : '#f8fafc', borderRadius: '1rem', border: `1px dashed ${isDarkMode ? 'rgba(255,255,255,0.1)' : '#cbd5e1'}` }}>
                 <Users size={48} style={{ opacity: 0.1, marginBottom: '1rem' }} />
-                <p style={{ margin: 0, fontWeight: 600 }}>Selecciona un conductor para ver el detalle</p>
+                <p style={{ margin: 0, fontWeight: 600 }}>Selecciona uno o más conductores para ver el detalle</p>
               </div>
             ) : (
               <div style={{ height: 380, minWidth: 0 }}>
                 <ResponsiveContainer width="100%" height="100%">
-                  <BarChart
-                    data={tripData
-                      .filter(t => t.conductor === selectedConductor && t.fecha_salida)
-                      .map(t => ({
-                        ...t,
-                        shortLabel: `${t.fecha_salida.split('-').slice(2)[0]}/${t.fecha_salida.split('-').slice(1, 2)[0]} ${t.hora_salida.slice(0, 5)}`
-                      }))
-                    }
-                    margin={{ top: 10, right: 10, left: -20, bottom: 60 }}
-                  >
-                    <defs>
-                      <linearGradient id="colorTripBoleteria" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="0%" stopColor="#3b82f6" stopOpacity={0.9} />
-                        <stop offset="100%" stopColor="#3b82f6" stopOpacity={0.25} />
-                      </linearGradient>
-                      <linearGradient id="colorTripRuta" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="0%" stopColor="#10b981" stopOpacity={0.9} />
-                        <stop offset="100%" stopColor="#10b981" stopOpacity={0.25} />
-                      </linearGradient>
-                    </defs>
-                    <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={isDarkMode ? "rgba(255,255,255,0.02)" : "rgba(0,0,0,0.02)"} />
-                    <XAxis
-                      dataKey="shortLabel"
-                      axisLine={{ stroke: '#475569', strokeWidth: 1 }}
-                      tickLine={false}
-                      tick={({ x, y, payload }) => {
-                        const parts = payload.value.split(' ');
+                  {selectedConductors.length === 1 ? (
+                    <BarChart
+                      data={tripData
+                        .filter(t => t.conductor === selectedConductors[0] && t.fecha_salida)
+                        .map(t => ({
+                          ...t,
+                          shortLabel: `${t.fecha_salida.split('-').slice(2)[0]}/${t.fecha_salida.split('-').slice(1, 2)[0]} ${t.hora_salida.slice(0, 5)}`
+                        }))
+                      }
+                      margin={{ top: 10, right: 10, left: -20, bottom: 60 }}
+                    >
+                      <defs>
+                        <linearGradient id="colorTripBoleteria" x1="0" y1="0" x2="0" y2="1">
+                          <stop offset="0%" stopColor="#3b82f6" stopOpacity={0.9} />
+                          <stop offset="100%" stopColor="#3b82f6" stopOpacity={0.25} />
+                        </linearGradient>
+                        <linearGradient id="colorTripRuta" x1="0" y1="0" x2="0" y2="1">
+                          <stop offset="0%" stopColor="#10b981" stopOpacity={0.9} />
+                          <stop offset="100%" stopColor="#10b981" stopOpacity={0.25} />
+                        </linearGradient>
+                      </defs>
+                      <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={isDarkMode ? "rgba(255,255,255,0.02)" : "rgba(0,0,0,0.02)"} />
+                      <XAxis
+                        dataKey="shortLabel"
+                        axisLine={{ stroke: '#475569', strokeWidth: 1 }}
+                        tickLine={false}
+                        tick={({ x, y, payload }) => {
+                          const parts = payload.value.split(' ');
+                          return (
+                            <g transform={`translate(${x},${y})`}>
+                              <text x={0} y={12} dy={0} textAnchor="middle" fill={isDarkMode ? '#cbd5e1' : '#475569'} fontSize={9} fontWeight={800}>
+                                {parts[0]}
+                              </text>
+                              <text x={0} y={12} dy={12} textAnchor="middle" fill={isDarkMode ? '#94a3b8' : '#64748b'} fontSize={8} fontWeight={500} opacity={0.8}>
+                                {parts[1]}
+                              </text>
+                            </g>
+                          );
+                        }}
+                        interval={0}
+                      />
+                      <YAxis axisLine={{ stroke: '#475569', strokeWidth: 1 }} tickLine={false} tick={{ fill: isDarkMode ? '#94a3b8' : '#475569', fontSize: 10 }} />
+                      <Tooltip
+                        cursor={{ fill: isDarkMode ? 'rgba(255,255,255,0.03)' : 'rgba(0,0,0,0.02)' }}
+                        contentStyle={{
+                          background: isDarkMode ? 'rgba(15, 23, 42, 0.95)' : 'rgba(255, 255, 255, 0.95)',
+                          backdropFilter: 'blur(12px)',
+                          WebkitBackdropFilter: 'blur(12px)',
+                          border: isDarkMode ? '1px solid rgba(255, 255, 255, 0.1)' : '1px solid rgba(0, 0, 0, 0.1)',
+                          borderRadius: 12,
+                          boxShadow: '0 10px 15px -3px rgba(0,0,0,0.15)',
+                          fontSize: '0.85rem',
+                          color: isDarkMode ? '#f8fafc' : '#0f172a'
+                        }}
+                        labelStyle={{ fontWeight: 'bold', color: isDarkMode ? '#94a3b8' : '#475569' }}
+                        itemStyle={{ color: isDarkMode ? '#cbd5e1' : '#1e293b' }}
+                      />
+                      <Legend verticalAlign="top" align="right" wrapperStyle={{ paddingBottom: 25, fontSize: '0.75rem', fontWeight: 700 }} />
+                      <Bar name="Oficina" dataKey="office" fill="url(#colorTripBoleteria)" stroke="#3b82f6" strokeWidth={1} radius={[0, 0, 0, 0]} barSize={20} stackId="a" />
+                      <Bar name="Ruta" dataKey="route" fill="url(#colorTripRuta)" stroke="#10b981" strokeWidth={1} radius={[8, 8, 0, 0]} barSize={20} stackId="a" />
+                    </BarChart>
+                  ) : (
+                    <BarChart
+                      data={comparisonData}
+                      margin={{ top: 10, right: 10, left: -20, bottom: 20 }}
+                    >
+                      <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={isDarkMode ? "rgba(255,255,255,0.02)" : "rgba(0,0,0,0.02)"} />
+                      <XAxis
+                        dataKey="shortLabel"
+                        axisLine={{ stroke: '#475569', strokeWidth: 1 }}
+                        tickLine={false}
+                        tick={{ fill: isDarkMode ? '#cbd5e1' : '#475569', fontSize: 10, fontWeight: 700 }}
+                      />
+                      <YAxis
+                        axisLine={{ stroke: '#475569', strokeWidth: 1 }}
+                        tickLine={false}
+                        tick={{ fill: isDarkMode ? '#94a3b8' : '#475569', fontSize: 10 }}
+                        tickFormatter={(value) => comparisonMetric === 'ocupacion' ? `${value}%` : value}
+                      />
+                      <Tooltip
+                        cursor={{ fill: isDarkMode ? 'rgba(255,255,255,0.03)' : 'rgba(0,0,0,0.02)' }}
+                        contentStyle={{
+                          background: isDarkMode ? 'rgba(15, 23, 42, 0.95)' : 'rgba(255, 255, 255, 0.95)',
+                          backdropFilter: 'blur(12px)',
+                          WebkitBackdropFilter: 'blur(12px)',
+                          border: isDarkMode ? '1px solid rgba(255, 255, 255, 0.1)' : '1px solid rgba(0, 0, 0, 0.1)',
+                          borderRadius: 12,
+                          boxShadow: '0 10px 15px -3px rgba(0,0,0,0.15)',
+                          fontSize: '0.85rem',
+                          color: isDarkMode ? '#f8fafc' : '#0f172a'
+                        }}
+                        labelStyle={{ fontWeight: 'bold', color: isDarkMode ? '#94a3b8' : '#475569' }}
+                        itemStyle={{ color: isDarkMode ? '#cbd5e1' : '#1e293b' }}
+                        formatter={(value, name) => {
+                          if (comparisonMetric === 'ocupacion') return [`${value}%`, name];
+                          if (comparisonMetric === 'boletos_oficina') return [`${value} boleto(s) (Oficina)`, name];
+                          if (comparisonMetric === 'boletos_ruta') return [`${value} boleto(s) (Ruta)`, name];
+                          return [value, name];
+                        }}
+                      />
+                      <Legend verticalAlign="bottom" align="center" wrapperStyle={{ paddingTop: 15, fontSize: '0.75rem', fontWeight: 700 }} />
+                      {selectedConductors.map((cond, idx) => {
+                        const color = COMPARE_COLORS[idx % COMPARE_COLORS.length];
                         return (
-                          <g transform={`translate(${x},${y})`}>
-                            <text x={0} y={12} dy={0} textAnchor="middle" fill={isDarkMode ? '#cbd5e1' : '#475569'} fontSize={9} fontWeight={800}>
-                              {parts[0]}
-                            </text>
-                            <text x={0} y={12} dy={12} textAnchor="middle" fill={isDarkMode ? '#94a3b8' : '#64748b'} fontSize={8} fontWeight={500} opacity={0.8}>
-                              {parts[1]}
-                            </text>
-                          </g>
+                          <Bar
+                            key={cond}
+                            name={cond}
+                            dataKey={cond}
+                            fill={color}
+                            radius={[4, 4, 0, 0]}
+                            barSize={15}
+                          />
                         );
-                      }}
-                      interval={0}
-                    />
-                    <YAxis axisLine={{ stroke: '#475569', strokeWidth: 1 }} tickLine={false} tick={{ fill: isDarkMode ? '#94a3b8' : '#475569', fontSize: 10 }} />
-                    <Tooltip
-                      cursor={{ fill: isDarkMode ? 'rgba(255,255,255,0.03)' : 'rgba(0,0,0,0.02)' }}
-                      contentStyle={{
-                        background: isDarkMode ? 'rgba(15, 23, 42, 0.95)' : 'rgba(255, 255, 255, 0.95)',
-                        backdropFilter: 'blur(12px)',
-                        WebkitBackdropFilter: 'blur(12px)',
-                        border: isDarkMode ? '1px solid rgba(255, 255, 255, 0.1)' : '1px solid rgba(0, 0, 0, 0.1)',
-                        borderRadius: 12,
-                        boxShadow: '0 10px 15px -3px rgba(0,0,0,0.15)',
-                        fontSize: '0.85rem',
-                        color: isDarkMode ? '#f8fafc' : '#0f172a'
-                      }}
-                      labelStyle={{ fontWeight: 'bold', color: isDarkMode ? '#94a3b8' : '#475569' }}
-                      itemStyle={{ color: isDarkMode ? '#cbd5e1' : '#1e293b' }}
-                    />
-                    <Legend verticalAlign="top" align="right" wrapperStyle={{ paddingBottom: 25, fontSize: '0.75rem', fontWeight: 700 }} />
-                    <Bar name="Oficina" dataKey="office" fill="url(#colorTripBoleteria)" stroke="#3b82f6" strokeWidth={1} radius={[0, 0, 0, 0]} barSize={20} stackId="a" />
-                    <Bar name="Ruta" dataKey="route" fill="url(#colorTripRuta)" stroke="#10b981" strokeWidth={1} radius={[8, 8, 0, 0]} barSize={20} stackId="a" />
-                  </BarChart>
+                      })}
+                    </BarChart>
+                  )}
                 </ResponsiveContainer>
               </div>
             )}
