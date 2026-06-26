@@ -6,10 +6,10 @@ import {
   Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from 'recharts';
 import { useTheme } from '../../../context/ThemeContext';
-import { getBancos, getCaja, getEmpresas, getSibusGastosIngresos } from '../services/finanzasService';
-import { getViajes, getViajesEspecialesBlanco } from '../../viajes/services/viajesService';
+import { getBancos, getCaja, getEmpresas, getSibusGastosIngresos, getCajasRaw } from '../services/finanzasService';
+import { getViajesEspecialesBlanco } from '../../viajes/services/viajesService';
 import { getBanosByDate } from '../../custodia/services/banoService';
-import { getEncomiendasByDate } from '../../custodia/services/custodiaService';
+import { getEncomiendasByDate, getEncargosByDate } from '../../custodia/services/custodiaService';
 import PageTitle from '../../../components/ui/PageTitle';
 
 const monthsSpanish = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
@@ -99,12 +99,22 @@ const dateParts = (value) => {
   return { year, month };
 };
 
+const getEncargoDate = (record) => {
+  const direct = record.fecha || record.fecha_envio || record.fecha_ingreso || record.fecha_recepcion || record.fecha_entrega || record.fecha_registro || record.fecha_creacion || record.created_at || record.cargado_en;
+  return direct ? String(direct).split('T')[0].split(' ')[0] : null;
+};
+
+const getEncargoAmount = (record) => {
+  return Number(record.total || record.valor_total || record.valor || record.monto_total || record.monto || record.precio || record.importe || record.neto || 0) || 0;
+};
+
 const FinanzasBalance = () => {
   const { isDarkMode } = useTheme();
   const [loading, setLoading] = useState(true);
   const [empresas, setEmpresas] = useState([]);
   const [gastosData, setGastosData] = useState([]);
-  const [viajesData, setViajesData] = useState([]);
+  const [cajasData, setCajasData] = useState([]);
+  const [encargosData, setEncargosData] = useState([]);
   const [especialesData, setEspecialesData] = useState([]);
   const [banosData, setBanosData] = useState([]);
   const [custodiaData, setCustodiaData] = useState([]);
@@ -137,15 +147,16 @@ const FinanzasBalance = () => {
     try {
       const start = '2025-01-01';
       const end = '2026-12-31';
-      const [empresasRes, gastosRes, cajaRes, bancosRes, viajesRes, especialesRes, banosRes, custodiaRes] = await Promise.all([
+      const [empresasRes, gastosRes, cajaRes, bancosRes, cajasRes, especialesRes, banosRes, custodiaRes, encargosRes] = await Promise.all([
         getEmpresas().catch(() => []),
         getSibusGastosIngresos({ tipo: 'E' }).catch(() => []),
         getCaja().catch(() => []),
         getBancos().catch(() => []),
-        getViajes({ fecha_inicio: start, fecha_fin: end, limit: 100000, lightweight: true }).catch(() => ({ data: [] })),
+        getCajasRaw(start, end).catch(() => []),
         getViajesEspecialesBlanco({ fecha_inicio: start, fecha_fin: end }).catch(() => []),
         getBanosByDate(start, end).catch(() => []),
         getEncomiendasByDate(start, end).catch(() => []),
+        getEncargosByDate(start, end).catch(() => []),
       ]);
 
       const sibusRecords = (gastosRes || []).filter(item => item.en_lista_agencia === true && item.tipo === 'E');
@@ -158,14 +169,16 @@ const FinanzasBalance = () => {
 
       setEmpresas(empresasRes || []);
       setGastosData([...sibusRecords, ...cajaRecords, ...bancoRecords]);
-      setViajesData(viajesRes.data || []);
+      setCajasData(cajasRes || []);
+      setEncargosData(encargosRes || []);
       setEspecialesData(especialesRes || []);
       setBanosData(banosRes || []);
       setCustodiaData(custodiaRes || []);
     } catch {
       setEmpresas([]);
       setGastosData([]);
-      setViajesData([]);
+      setCajasData([]);
+      setEncargosData([]);
       setEspecialesData([]);
       setBanosData([]);
       setCustodiaData([]);
@@ -205,7 +218,8 @@ const FinanzasBalance = () => {
       ensureMonth(parts.year, parts.month).gastos += amount;
     };
 
-    viajesData.forEach(v => addRevenue(v.fecha_salida, parseAmount(v.venta)));
+    cajasData.forEach(c => addRevenue(c.fechafin, parseAmount(c.total)));
+    encargosData.forEach(e => addRevenue(getEncargoDate(e), getEncargoAmount(e)));
     especialesData.forEach(v => addRevenue(v.fecha_salida, parseAmount(v.venta)));
     banosData.forEach(b => addRevenue(b.fecha, parseAmount(b.total)));
     custodiaData.forEach(e => addRevenue(e.fecha, parseAmount(e.total)));
@@ -214,7 +228,7 @@ const FinanzasBalance = () => {
     return Object.values(monthsMap)
       .map(item => ({ ...item, balance: item.ingresos - item.gastos }))
       .sort((a, b) => a.key.localeCompare(b.key));
-  }, [viajesData, especialesData, banosData, custodiaData, gastosData]);
+  }, [cajasData, encargosData, especialesData, banosData, custodiaData, gastosData]);
 
   const matchesActivePeriod = (dateValue) => {
     const parts = dateParts(dateValue);
@@ -240,16 +254,19 @@ const FinanzasBalance = () => {
     }), { ingresos: 0, gastos: 0, balance: 0 })
   ), [filteredMonthlyData]);
 
-  const expensesByAgency = useMemo(() => {
-    const map = {};
+  const expensesBySource = useMemo(() => {
+    const map = {
+      'SIBUS': 0,
+      'DEFONTANA': 0,
+    };
     gastosData.forEach(g => {
       if (!matchesActivePeriod(g.fecha_consulta)) return;
       const amount = parseAmount(g.monto);
       if (amount <= 0) return;
-      const name = (g.agencia || 'Sin agencia').toUpperCase();
-      map[name] = { name, value: (map[name]?.value || 0) + amount };
+      const source = g.origen === 'Defontana' ? 'DEFONTANA' : 'SIBUS';
+      map[source] += amount;
     });
-    return Object.values(map).sort((a, b) => b.value - a.value).slice(0, 10);
+    return Object.entries(map).map(([name, value]) => ({ name, value }));
   }, [gastosData, selectedYear, selectedMonth]);
 
   const top10Expenses = useMemo(() => {
@@ -266,6 +283,65 @@ const FinanzasBalance = () => {
       .slice(0, 10);
   }, [gastosData, selectedYear, selectedMonth]);
 
+  const top10Incomes = useMemo(() => {
+    const list = [];
+
+    cajasData.forEach(c => {
+      if (!matchesActivePeriod(c.fechafin)) return;
+      list.push({
+        concepto: 'Pasajes (Caja)',
+        detalle: c.nombreagencia || 'Sin agencia',
+        fecha: c.fechafin ? String(c.fechafin).split('T')[0] : '-',
+        total: parseAmount(c.total)
+      });
+    });
+
+    encargosData.forEach(e => {
+      const f = getEncargoDate(e);
+      if (!matchesActivePeriod(f)) return;
+      list.push({
+        concepto: 'Encomiendas',
+        detalle: e.agencia_nombre || e.agencia || e.sucursal || 'Sin agencia',
+        fecha: f ? String(f).split('T')[0] : '-',
+        total: getEncargoAmount(e)
+      });
+    });
+
+    especialesData.forEach(v => {
+      if (!matchesActivePeriod(v.fecha_salida)) return;
+      list.push({
+        concepto: 'Viaje Especial',
+        detalle: v.trayecto || v.nombre || 'Viaje especial',
+        fecha: v.fecha_salida ? String(v.fecha_salida).split('T')[0] : '-',
+        total: parseAmount(v.venta)
+      });
+    });
+
+    banosData.forEach(b => {
+      if (!matchesActivePeriod(b.fecha)) return;
+      list.push({
+        concepto: 'Baños',
+        detalle: b.agencia?.nombre || 'Baños',
+        fecha: b.fecha ? String(b.fecha).split('T')[0] : '-',
+        total: parseAmount(b.total)
+      });
+    });
+
+    custodiaData.forEach(e => {
+      if (!matchesActivePeriod(e.fecha)) return;
+      list.push({
+        concepto: 'Custodia',
+        detalle: e.agencia?.nombre || 'Santiago',
+        fecha: e.fecha ? String(e.fecha).split('T')[0] : '-',
+        total: parseAmount(e.total)
+      });
+    });
+
+    return list
+      .sort((a, b) => b.total - a.total)
+      .slice(0, 10);
+  }, [cajasData, encargosData, especialesData, banosData, custodiaData, selectedYear, selectedMonth]);
+
   const agencyRevenues = useMemo(() => {
     const map = {};
     const addAgencyRevenue = (name, amount) => {
@@ -273,11 +349,25 @@ const FinanzasBalance = () => {
       map[cleanName] = { name: cleanName, value: (map[cleanName]?.value || 0) + amount };
     };
 
-    custodiaData.forEach(e => addAgencyRevenue(e.agencia?.nombre || 'Santiago', parseAmount(e.total)));
-    viajesData.forEach(v => addAgencyRevenue(v.oficina || 'Venta ruta rural', parseAmount(v.venta)));
+    cajasData.forEach(c => {
+      if (!matchesActivePeriod(c.fechafin)) return;
+      addAgencyRevenue(c.nombreagencia, parseAmount(c.total));
+    });
+    encargosData.forEach(e => {
+      if (!matchesActivePeriod(getEncargoDate(e))) return;
+      addAgencyRevenue(e.agencia_nombre || e.agencia || e.sucursal || 'Sin agencia', getEncargoAmount(e));
+    });
+    custodiaData.forEach(e => {
+      if (!matchesActivePeriod(e.fecha)) return;
+      addAgencyRevenue(e.agencia?.nombre || 'Santiago', parseAmount(e.total));
+    });
+    banosData.forEach(b => {
+      if (!matchesActivePeriod(b.fecha)) return;
+      addAgencyRevenue(b.agencia?.nombre || 'Baños', parseAmount(b.total));
+    });
 
     return Object.values(map).sort((a, b) => b.value - a.value).slice(0, 10);
-  }, [custodiaData, viajesData]);
+  }, [cajasData, encargosData, custodiaData, banosData, selectedYear, selectedMonth]);
 
   const activeMonthLabel = selectedMonth === 'Todas'
     ? 'Todos los meses'
@@ -399,7 +489,7 @@ const FinanzasBalance = () => {
                 <BarChart data={filteredMonthlyData}>
                   <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={isDarkMode ? 'rgba(255,255,255,0.07)' : '#e2e8f0'} />
                   <XAxis dataKey="display" axisLine={false} tickLine={false} tick={{ fill: 'var(--text-secondary)', fontSize: 11, fontWeight: 700 }} />
-                  <YAxis axisLine={false} tickLine={false} tick={{ fill: 'var(--text-secondary)', fontSize: 11 }} formatter={(val) => `$${(val / 1000000).toFixed(0)}M`} />
+                  <YAxis axisLine={false} tickLine={false} tick={{ fill: 'var(--text-secondary)', fontSize: 11 }} tickFormatter={(val) => `$${(val / 1000000).toFixed(0)}M`} />
                   <Tooltip contentStyle={tooltipStyle} formatter={(value) => formatCurrency(value)} />
                   <Legend iconType="circle" wrapperStyle={{ fontSize: 12, fontWeight: 700 }} />
                   <Bar dataKey="ingresos" name="Ingresos" fill="#10b981" radius={[6, 6, 0, 0]} />
@@ -418,7 +508,7 @@ const FinanzasBalance = () => {
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={agencyRevenues} layout="vertical" margin={{ left: 18, right: 18 }}>
                     <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke={isDarkMode ? 'rgba(255,255,255,0.07)' : '#e2e8f0'} />
-                    <XAxis type="number" axisLine={false} tickLine={false} tick={{ fill: 'var(--text-secondary)', fontSize: 10 }} formatter={(val) => `$${(val / 1000000).toFixed(0)}M`} />
+                    <XAxis type="number" axisLine={false} tickLine={false} tick={{ fill: 'var(--text-secondary)', fontSize: 10 }} tickFormatter={(val) => `$${(val / 1000000).toFixed(0)}M`} />
                     <YAxis dataKey="name" type="category" width={118} axisLine={false} tickLine={false} tick={{ fill: 'var(--text-secondary)', fontSize: 10, fontWeight: 700 }} />
                     <Tooltip contentStyle={tooltipStyle} formatter={(value) => formatCurrency(value)} />
                     <Bar dataKey="value" name="Ingreso" fill="#0ea5e9" radius={[0, 7, 7, 0]} />
@@ -428,14 +518,14 @@ const FinanzasBalance = () => {
             </div>
 
             <div style={{ ...card, padding: '1.25rem' }}>
-              <h3 style={{ margin: '0 0 0.25rem', fontSize: '1rem', fontWeight: 900 }}>Gastos por agencia</h3>
-              <p style={{ margin: '0 0 1rem', color: 'var(--text-secondary)', fontSize: '0.75rem', fontWeight: 650 }}>Egresos agrupados por agencia.</p>
+              <h3 style={{ margin: '0 0 0.25rem', fontSize: '1rem', fontWeight: 900 }}>Gastos por fuente</h3>
+              <p style={{ margin: '0 0 1rem', color: 'var(--text-secondary)', fontSize: '0.75rem', fontWeight: 650 }}>Egresos agrupados por origen de datos.</p>
               <div style={{ height: 280 }}>
                 <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={expensesByAgency} layout="vertical" margin={{ left: 18, right: 18 }}>
+                  <BarChart data={expensesBySource} layout="vertical" margin={{ left: 18, right: 18 }}>
                     <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke={isDarkMode ? 'rgba(255,255,255,0.07)' : '#e2e8f0'} />
-                    <XAxis type="number" axisLine={false} tickLine={false} tick={{ fill: 'var(--text-secondary)', fontSize: 10 }} formatter={(val) => `$${(val / 1000000).toFixed(0)}M`} />
-                    <YAxis dataKey="name" type="category" width={118} axisLine={false} tickLine={false} tick={{ fill: 'var(--text-secondary)', fontSize: 10, fontWeight: 700 }} />
+                    <XAxis type="number" axisLine={false} tickLine={false} tick={{ fill: 'var(--text-secondary)', fontSize: 10 }} tickFormatter={(val) => `$${(val / 1000000).toFixed(0)}M`} />
+                    <YAxis dataKey="name" type="category" width={90} axisLine={false} tickLine={false} tick={{ fill: 'var(--text-secondary)', fontSize: 10, fontWeight: 700 }} />
                     <Tooltip contentStyle={tooltipStyle} formatter={(value) => formatCurrency(value)} />
                     <Bar dataKey="value" name="Gasto" fill="#f43f5e" radius={[0, 7, 7, 0]} />
                   </BarChart>
@@ -444,12 +534,12 @@ const FinanzasBalance = () => {
             </div>
           </div>
 
-          <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1.15fr) minmax(0, 0.85fr)', gap: '1.25rem' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(360px, 1fr))', gap: '1.25rem' }}>
             <div style={{ ...card, padding: '1.25rem', overflow: 'hidden' }}>
               <h3 style={{ margin: 0, fontSize: '1rem', fontWeight: 900 }}>Top 10 mayores egresos</h3>
               <p style={{ margin: '0.25rem 0 0.75rem', color: 'var(--text-secondary)', fontSize: '0.75rem', fontWeight: 650 }}>Concepto, comentario y monto registrado.</p>
               <div style={{ overflowX: 'auto' }}>
-                <table style={{ width: '100%', minWidth: 620, borderCollapse: 'collapse', fontSize: '0.78rem', textAlign: 'left' }}>
+                <table style={{ width: '100%', minWidth: 500, borderCollapse: 'collapse', fontSize: '0.78rem', textAlign: 'left' }}>
                   <thead>
                     <tr style={{ borderBottom: '1px solid var(--border-color)', color: 'var(--text-secondary)' }}>
                       <th style={{ padding: '0.65rem 0.5rem', fontWeight: 900 }}>Concepto</th>
@@ -462,7 +552,7 @@ const FinanzasBalance = () => {
                     {top10Expenses.length > 0 ? top10Expenses.map((ex, idx) => (
                       <tr key={`${ex.concepto}-${idx}`} style={{ borderBottom: '1px solid var(--border-color)' }}>
                         <td style={{ padding: '0.7rem 0.5rem', fontWeight: 800 }}>{ex.concepto}</td>
-                        <td style={{ padding: '0.7rem 0.5rem', color: 'var(--text-secondary)', maxWidth: 260, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={ex.comentario}>{ex.comentario}</td>
+                        <td style={{ padding: '0.7rem 0.5rem', color: 'var(--text-secondary)', maxWidth: 200, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={ex.comentario}>{ex.comentario}</td>
                         <td style={{ padding: '0.7rem 0.5rem', color: 'var(--text-secondary)', fontWeight: 700 }}>{ex.agencia}</td>
                         <td style={{ padding: '0.7rem 0.5rem', color: '#e11d48', fontWeight: 900, textAlign: 'right', whiteSpace: 'nowrap' }}>{formatCurrency(ex.total)}</td>
                       </tr>
@@ -474,19 +564,32 @@ const FinanzasBalance = () => {
               </div>
             </div>
 
-            <div style={{ ...card, padding: '1.25rem' }}>
-              <h3 style={{ margin: '0 0 0.25rem', fontSize: '1rem', fontWeight: 900 }}>Comparativa visual de egresos</h3>
-              <p style={{ margin: '0 0 1rem', color: 'var(--text-secondary)', fontSize: '0.75rem', fontWeight: 650 }}>Top 10 ordenado por monto.</p>
-              <div style={{ height: 310 }}>
-                <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={top10Expenses} layout="vertical" margin={{ left: 18, right: 18 }}>
-                    <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke={isDarkMode ? 'rgba(255,255,255,0.07)' : '#e2e8f0'} />
-                    <XAxis type="number" axisLine={false} tickLine={false} tick={{ fill: 'var(--text-secondary)', fontSize: 10 }} formatter={(val) => `$${(val / 1000000).toFixed(0)}M`} />
-                    <YAxis dataKey="concepto" type="category" width={112} axisLine={false} tickLine={false} tick={{ fill: 'var(--text-secondary)', fontSize: 10, fontWeight: 700 }} />
-                    <Tooltip contentStyle={tooltipStyle} formatter={(value) => formatCurrency(value)} />
-                    <Bar dataKey="total" name="Monto" fill="#f43f5e" radius={[0, 7, 7, 0]} />
-                  </BarChart>
-                </ResponsiveContainer>
+            <div style={{ ...card, padding: '1.25rem', overflow: 'hidden' }}>
+              <h3 style={{ margin: 0, fontSize: '1rem', fontWeight: 900 }}>Top 10 mayores ingresos</h3>
+              <p style={{ margin: '0.25rem 0 0.75rem', color: 'var(--text-secondary)', fontSize: '0.75rem', fontWeight: 650 }}>Concepto, detalle / agencia y monto registrado.</p>
+              <div style={{ overflowX: 'auto' }}>
+                <table style={{ width: '100%', minWidth: 500, borderCollapse: 'collapse', fontSize: '0.78rem', textAlign: 'left' }}>
+                  <thead>
+                    <tr style={{ borderBottom: '1px solid var(--border-color)', color: 'var(--text-secondary)' }}>
+                      <th style={{ padding: '0.65rem 0.5rem', fontWeight: 900 }}>Concepto</th>
+                      <th style={{ padding: '0.65rem 0.5rem', fontWeight: 900 }}>Detalle / Agencia</th>
+                      <th style={{ padding: '0.65rem 0.5rem', fontWeight: 900 }}>Fecha</th>
+                      <th style={{ padding: '0.65rem 0.5rem', fontWeight: 900, textAlign: 'right' }}>Monto</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {top10Incomes.length > 0 ? top10Incomes.map((inc, idx) => (
+                      <tr key={`${inc.concepto}-${idx}`} style={{ borderBottom: '1px solid var(--border-color)' }}>
+                        <td style={{ padding: '0.7rem 0.5rem', fontWeight: 800, color: '#10b981' }}>{inc.concepto}</td>
+                        <td style={{ padding: '0.7rem 0.5rem', color: 'var(--text-secondary)', fontWeight: 700 }}>{inc.detalle}</td>
+                        <td style={{ padding: '0.7rem 0.5rem', color: 'var(--text-secondary)' }}>{inc.fecha}</td>
+                        <td style={{ padding: '0.7rem 0.5rem', color: '#10b981', fontWeight: 900, textAlign: 'right', whiteSpace: 'nowrap' }}>{formatCurrency(inc.total)}</td>
+                      </tr>
+                    )) : (
+                      <tr><td colSpan="4" style={{ padding: '2rem', textAlign: 'center', color: 'var(--text-secondary)', fontWeight: 700 }}>No hay ingresos en este rango.</td></tr>
+                    )}
+                  </tbody>
+                </table>
               </div>
             </div>
           </div>

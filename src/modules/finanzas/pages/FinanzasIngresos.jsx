@@ -1,11 +1,11 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import {
   TrendingUp, TrendingDown, Calendar, Search, Download,
-  DollarSign, Users, Package, Coins, Loader2, ArrowLeft, ArrowUpRight, ArrowDownRight, RefreshCw, BarChart3, PieChart as PieChartIcon
+  DollarSign, Users, Package, Coins, Loader2, ArrowLeft, ArrowUpRight, ArrowDownRight, RefreshCw, BarChart3
 } from 'lucide-react';
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip,
-  ResponsiveContainer, PieChart, Pie, Cell, Legend, AreaChart, Area
+  ResponsiveContainer, Legend, AreaChart, Area
 } from 'recharts';
 import { useNavigate } from 'react-router-dom';
 import { useTheme } from '../../../context/ThemeContext';
@@ -62,6 +62,55 @@ const StatCard = ({ icon: Icon, label, value, color, loading, subText, trend }) 
     </div>
   );
 };
+
+/* ─── Mapeo Agencia → Empresa (igual que GastosSibus) ───────────────────── */
+const COMPANY_AGENCIES = {
+  'Santa Andrea': [
+    'AG.CANETE', 'AG.CONTULMO', 'AG.LEBU', 'AG.LOSALAMOS', 'AG.LUMACO', 'AG.LUMACO2',
+    'AG.PASTENE', 'AG.PUREN', 'AG.SAUCES', 'AG.TRAIGUEN', 'AG.TRAIGUEN ROT',
+    'AG.VICTORIA HOSPITAL', 'AG.VICTORIA TERMINAL', 'AG.TEMUCO', 'APP IGILLAIMA RURAL',
+    'CHILEPASAJES RURAL', 'OFI IGILLAIMA RURAL', 'SITIOWEB RURAL', 'TRAIGUENBOL',
+    'VENTA RUTA RURAL',
+  ],
+  'IGI Llaima': [
+    'AG.ALLEN', 'AG.CIPOLLETTI', 'AG.CUTRALCO', 'AG.PLOTTIER', 'AG.25MAYO',
+    'AG.BAHIA', 'AG.CATRIEL', 'AG.SAN MARTIN', 'AG.CENTENARIO', 'AG.NEUQUEN',
+    'AG.CHOELE CHOEL', 'AG.PUCON', 'AG.CONCEPCION', 'AG.CURACAUTIN',
+    'AG.CURARREHUE', 'AG.RIO COLORADO', 'AG.GRAL.ROCA', 'AG.JUNIN', 'AG.LAS LAJAS',
+    'AG.STAROSA', 'AG.VIEDMA', 'AG.VILLA REGINA', 'AG.VILLARRICA', 'AG.ZAPALA',
+    'APP IGILLAIMA IGI', 'BAHIA BLANCA', 'CENTENARIO', 'CHILEPASAJES IGI',
+    'RECORRIDO IGI', 'SITIOWEB IGI', 'AG.LOS ANGELES', 'RECORRIDO IGL',
+  ],
+  'Nar Bus': [
+    'CHILEPASAJES NAR', 'PASAJEBUS NAR', 'RECORRIDO NAR', 'VALDIVIA', 'SITIOWEB NAR',
+    'AG.P.LASCASAS1', 'AG.SAC', 'LOS.LAURELES', 'APP IGILLAIMA NAR', 'GORBEA',
+    'APP NAR', 'LANCO_CENTRO', 'CARAHUE', 'CHOL CHOL', 'COLLIPULLI', 'LONCOCHE',
+    'CUNCO_STGO', 'FREIRE', 'GALVARINO', 'MAFIL', 'MALALHUE', 'MELIPEUCO', 'NELTUME',
+    'NVA.IMPERIAL', 'PANGUI TERMINAL', 'PANGUIPULLI', 'PITRUFQUEN', 'PTO.SAAVEDRA',
+    'RADAL', 'RODOVIARIO TCO', 'RURAL', 'SANTIAGO', 'SANTIAGO BOL', 'VENTA RUTA',
+  ],
+};
+
+const normalizeAgencyName = (value) =>
+  String(value || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^A-Z0-9]/gi, '')
+    .toUpperCase();
+
+const COMPANY_AGENCY_KEYS = Object.fromEntries(
+  Object.entries(COMPANY_AGENCIES).map(([company, agencies]) => [
+    company,
+    new Set(agencies.map(normalizeAgencyName)),
+  ])
+);
+
+const getAgencyCompany = (agency) => {
+  const key = normalizeAgencyName(agency);
+  return Object.entries(COMPANY_AGENCY_KEYS).find(([, agencies]) => agencies.has(key))?.[0] || '';
+};
+
+const EMPRESA_OPTIONS = ['', ...Object.keys(COMPANY_AGENCIES)];
 
 const FinanzasIngresos = () => {
   const { isDarkMode } = useTheme();
@@ -244,12 +293,11 @@ const FinanzasIngresos = () => {
       return yearMatch && monthMatch;
     };
 
-    // Filter company if selected
+    // Filtrar por empresa usando mapeo nombreagencia → empresa (igual que GastosSibus)
     const matchesEmpresa = (record) => {
       if (!selectedEmpresa) return true;
-      const emp = record.empresa_nombre || record.empresa?.nombre || record.empresa || '';
-      if (!emp) return true; // If no company is associated, don't filter it out
-      return emp.includes(selectedEmpresa);
+      const empresa = getAgencyCompany(record.nombreagencia || record.empresa_nombre || record.empresa?.nombre || record.empresa || '');
+      return empresa === selectedEmpresa;
     };
 
     // Cajas
@@ -293,12 +341,11 @@ const FinanzasIngresos = () => {
     const start = new Date(fechaInicio + 'T00:00:00');
     const end = new Date(fechaFin + 'T00:00:00');
 
-    // Helper to match company
+    // Filtrar por empresa usando mapeo nombreagencia → empresa
     const matchesEmpresa = (record) => {
       if (!selectedEmpresa) return true;
-      const emp = record.empresa_nombre || record.empresa?.nombre || record.empresa || '';
-      if (!emp) return true;
-      return emp.includes(selectedEmpresa);
+      const empresa = getAgencyCompany(record.nombreagencia || record.empresa_nombre || record.empresa?.nombre || record.empresa || '');
+      return empresa === selectedEmpresa;
     };
 
     // 1. Initialize all dates in range
@@ -376,13 +423,6 @@ const FinanzasIngresos = () => {
     return [...filteredDailyData].reverse();
   }, [filteredDailyData]);
 
-  const pieChartData = useMemo(() => [
-    { name: 'Cajas', value: totals.cajas, color: '#60a5fa' },
-    { name: 'Baños', value: totals.banos, color: '#34d399' },
-    { name: 'Custodia', value: totals.custodia, color: '#fbbf24' },
-    { name: 'Encomienda', value: totals.encargos, color: '#2dd4bf' }
-  ].filter(d => d.value > 0), [totals]);
-
   // Pagination helper
   const paginatedData = useMemo(() => {
     const startIdx = (currentPage - 1) * itemsPerPage;
@@ -406,12 +446,11 @@ const FinanzasIngresos = () => {
       return yearMatch && monthMatch;
     };
 
-    // Filter company if selected
+    // Filtrar por empresa usando mapeo nombreagencia → empresa
     const matchesEmpresa = (record) => {
       if (!selectedEmpresa) return true;
-      const emp = record.empresa_nombre || record.empresa?.nombre || record.empresa || '';
-      if (!emp) return true;
-      return emp.includes(selectedEmpresa);
+      const empresa = getAgencyCompany(record.nombreagencia || record.empresa_nombre || record.empresa?.nombre || record.empresa || '');
+      return empresa === selectedEmpresa;
     };
 
     return cajasList.filter(c => {
@@ -509,8 +548,9 @@ const FinanzasIngresos = () => {
             onChange={e => setSelectedEmpresa(e.target.value)}
             className="w-full bg-[var(--card-bg)] border border-[var(--border-color)] rounded-xl py-2 px-3 text-[var(--text-primary)] font-semibold text-sm outline-none transition-all cursor-pointer focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10"
           >
-            <option value="">Todas</option>
-            {empresas.map(emp => <option key={emp.id} value={emp.nombre}>{emp.nombre}</option>)}
+            {EMPRESA_OPTIONS.map(emp => (
+              <option key={emp} value={emp}>{emp || 'Todas'}</option>
+            ))}
           </select>
         </div>
 
@@ -639,16 +679,16 @@ const FinanzasIngresos = () => {
       </div>
 
       {/* CHARTS SECTION */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 mb-6">
-        {/* DAILY TREND CHART */}
-        <div className="premium-card p-5 lg:col-span-8 flex flex-col">
+      <div className="grid grid-cols-1 xl:grid-cols-2 gap-6 mb-6">
+        {/* CAJAS TREND CHART */}
+        <div className="premium-card p-5 flex flex-col">
           <div className="flex items-center gap-3 mb-6">
             <div className="w-9 h-9 rounded-xl bg-blue-500/10 flex items-center justify-center text-blue-500">
               <BarChart3 size={18} />
             </div>
             <div>
-              <h3 className="text-[var(--text-primary)] text-lg font-bold">Tendencia de Ingresos Diarios</h3>
-              <p className="text-[var(--text-secondary)] text-xs">Comparativa diaria de los canales de ingresos</p>
+              <h3 className="text-[var(--text-primary)] text-lg font-bold">Tendencia de Cajas</h3>
+              <p className="text-[var(--text-secondary)] text-xs">Ingresos diarios registrados desde cajas</p>
             </div>
           </div>
 
@@ -665,17 +705,65 @@ const FinanzasIngresos = () => {
                       <stop offset="5%" stopColor="#60a5fa" stopOpacity={0.2} />
                       <stop offset="95%" stopColor="#60a5fa" stopOpacity={0} />
                     </linearGradient>
+                  </defs>
+                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={isDarkMode ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.05)'} />
+                  <XAxis dataKey="displayDate" axisLine={false} tickLine={false} tick={{ fill: 'var(--text-secondary)', fontSize: 10 }} />
+                  <YAxis axisLine={false} tickLine={false} tick={{ fill: 'var(--text-secondary)', fontSize: 10 }} formatter={(val) => `$${(val / 1000000).toFixed(1)}M`} />
+                  <Tooltip
+                    contentStyle={{
+                      background: isDarkMode ? '#0f172a' : '#fff',
+                      borderRadius: 12,
+                      border: '1px solid var(--border-color)',
+                      boxShadow: '0 10px 30px rgba(0,0,0,0.1)',
+                      color: 'var(--text-primary)'
+                    }}
+                    itemStyle={{ color: 'var(--text-primary)' }}
+                    formatter={(value) => formatCurrency(value)}
+                  />
+                  <Legend iconType="circle" wrapperStyle={{ fontSize: 12 }} />
+                  <Area type="monotone" dataKey="cajas" name="Cajas" stroke="#60a5fa" strokeWidth={2} fillOpacity={1} fill="url(#colorCajas)" />
+                </AreaChart>
+              </ResponsiveContainer>
+            ) : (
+              <div className="flex items-center justify-center h-full text-[var(--text-secondary)] font-semibold text-sm">
+                No hay datos de cajas en el rango seleccionado
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* OTHER INCOME TREND CHART */}
+        <div className="premium-card p-5 flex flex-col">
+          <div className="flex items-center gap-3 mb-6">
+            <div className="w-9 h-9 rounded-xl bg-emerald-500/10 flex items-center justify-center text-emerald-500">
+              <BarChart3 size={18} />
+            </div>
+            <div>
+              <h3 className="text-[var(--text-primary)] text-lg font-bold">Tendencia Otros Ingresos</h3>
+              <p className="text-[var(--text-secondary)] text-xs">Banos, custodia y encomiendas por dia</p>
+            </div>
+          </div>
+
+          <div className="h-[320px] w-full relative">
+            {loading ? (
+              <div className="flex items-center justify-center h-full">
+                <Loader2 className="animate-spin text-blue-500" size={32} />
+              </div>
+            ) : chartTrendData.length > 0 ? (
+              <ResponsiveContainer width="100%" height="100%">
+                <AreaChart data={chartTrendData}>
+                  <defs>
                     <linearGradient id="colorBanos" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor="#34d399" stopOpacity={0.2} />
-                      <stop offset="95%" stopColor="#34d399" stopOpacity={0} />
+                      <stop offset="5%" stopColor="#22c55e" stopOpacity={0.2} />
+                      <stop offset="95%" stopColor="#22c55e" stopOpacity={0} />
                     </linearGradient>
                     <linearGradient id="colorCustodia" x1="0" y1="0" x2="0" y2="1">
                       <stop offset="5%" stopColor="#fbbf24" stopOpacity={0.2} />
                       <stop offset="95%" stopColor="#fbbf24" stopOpacity={0} />
                     </linearGradient>
                     <linearGradient id="colorEncargos" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor="#2dd4bf" stopOpacity={0.2} />
-                      <stop offset="95%" stopColor="#2dd4bf" stopOpacity={0} />
+                      <stop offset="5%" stopColor="#a855f7" stopOpacity={0.2} />
+                      <stop offset="95%" stopColor="#a855f7" stopOpacity={0} />
                     </linearGradient>
                   </defs>
                   <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={isDarkMode ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.05)'} />
@@ -693,65 +781,15 @@ const FinanzasIngresos = () => {
                     formatter={(value) => formatCurrency(value)}
                   />
                   <Legend iconType="circle" wrapperStyle={{ fontSize: 12 }} />
-                  <Area type="monotone" dataKey="cajas" name="Cajas" stroke="#60a5fa" strokeWidth={2} fillOpacity={1} fill="url(#colorCajas)" />
-                  <Area type="monotone" dataKey="banos" name="Baños" stroke="#34d399" strokeWidth={2} fillOpacity={1} fill="url(#colorBanos)" />
+                  <Area type="monotone" dataKey="banos" name="Banos" stroke="#22c55e" strokeWidth={2} fillOpacity={1} fill="url(#colorBanos)" />
                   <Area type="monotone" dataKey="custodia" name="Custodia" stroke="#fbbf24" strokeWidth={2} fillOpacity={1} fill="url(#colorCustodia)" />
-                  <Area type="monotone" dataKey="encargos" name="Encomiendas" stroke="#2dd4bf" strokeWidth={2} fillOpacity={1} fill="url(#colorEncargos)" />
+                  <Area type="monotone" dataKey="encargos" name="Encomiendas" stroke="#a855f7" strokeWidth={2} fillOpacity={1} fill="url(#colorEncargos)" />
                 </AreaChart>
               </ResponsiveContainer>
             ) : (
               <div className="flex items-center justify-center h-full text-[var(--text-secondary)] font-semibold text-sm">
-                No hay datos en el rango seleccionado
+                No hay otros ingresos en el rango seleccionado
               </div>
-            )}
-          </div>
-        </div>
-
-        {/* PIE CHART DISTRIBUTION */}
-        <div className="premium-card p-5 lg:col-span-4 flex flex-col">
-          <div className="flex items-center gap-3 mb-6">
-            <div className="w-9 h-9 rounded-xl bg-emerald-500/10 flex items-center justify-center text-emerald-500">
-              <PieChartIcon size={18} />
-            </div>
-            <div>
-              <h3 className="text-[var(--text-primary)] text-lg font-bold">Distribución de Ingresos</h3>
-              <p className="text-[var(--text-secondary)] text-xs">Participación por canal de negocio</p>
-            </div>
-          </div>
-
-          <div className="h-[320px] w-full flex items-center justify-center relative">
-            {loading ? (
-              <Loader2 className="animate-spin text-blue-500" size={32} />
-            ) : pieChartData.length > 0 ? (
-              <ResponsiveContainer width="100%" height="100%">
-                <PieChart>
-                  <Pie
-                    data={pieChartData}
-                    cx="50%"
-                    cy="50%"
-                    innerRadius={70}
-                    outerRadius={105}
-                    paddingAngle={5}
-                    dataKey="value"
-                  >
-                    {pieChartData.map((entry, index) => (
-                      <Cell key={`cell-${index}`} fill={entry.color} />
-                    ))}
-                  </Pie>
-                  <Tooltip
-                    formatter={(value) => formatCurrency(value)}
-                    contentStyle={{
-                      background: isDarkMode ? '#0f172a' : '#fff',
-                      border: '1px solid var(--border-color)',
-                      borderRadius: 12,
-                      color: 'var(--text-primary)'
-                    }}
-                  />
-                  <Legend verticalAlign="bottom" height={36} iconType="circle" wrapperStyle={{ fontSize: 12 }} />
-                </PieChart>
-              </ResponsiveContainer>
-            ) : (
-              <div className="text-[var(--text-secondary)] font-semibold text-sm">No hay datos suficientes</div>
             )}
           </div>
         </div>

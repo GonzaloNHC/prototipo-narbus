@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import axios from 'axios';
 import {
   TrendingUp, Calendar, Filter, Search, Loader2,
@@ -13,6 +13,46 @@ import { useTheme } from '../../../context/ThemeContext';
 import PageTitle from '../../../components/ui/PageTitle';
 
 const API_URL = import.meta.env.VITE_API_URL || '';
+
+const COMPANY_AGENCIES = {
+  'Igi Llaima Rural': [
+    'AG.CANETE', 'AG.CONTULMO', 'AG.LEBU', 'AG.LOSALAMOS', 'AG.LUMACO', 'AG.LUMACO2',
+    'AG.PASTENE', 'AG.PUREN', 'AG.SAUCES', 'AG.TRAIGUEN', 'AG.TRAIGUEN ROT',
+    'AG.VICTORIA HOSPITAL', 'AG.VICTORIA TERMINAL', 'APP IGILLAIMA RURAL',
+    'CHILEPASAJES RURAL', 'OFF IGILLAIMA RURAL', 'SITIOWEB RURAL', 'TRAIGUENBOL',
+    'VENTA RUTA RURAL',
+  ],
+  'Igi Llaima': [
+    'AG.ALLEN', 'AG.CIPOLLETTI', 'AG.CUTRALCO', 'AG.PLOTTIER', 'AG.25MAYO',
+    'AG.BAHIA', 'AG.CATRIEL', 'AG.SAN MARTIN', 'AG.CENTENARIO', 'AG.NEUQUEN',
+    'AG.CHOELE CHOEL', 'AG.PUCON', 'AG.CONCEPCION', 'AG.CURACAUTIN',
+    'AG.CURARREHUE', 'AG.RIO COLORADO', 'AG.GRAL ROCA', 'AG.JUNIN', 'AG.LAS LAJAS',
+    'AG.STAROSA', 'AG.VIEDMA', 'AG.VILLA REGINA', 'AG.VILLARRICA', 'AG.ZAPALA',
+    'APP IGILLAIMA IGI', 'BAHIA BLANCA', 'CENTENARIO', 'CHILEPASAJES IGI',
+    'RECORRIDO IGI', 'SITIOWEB IGI', 'AG.LOS ANGELES', 'RECORRIDO IGL', 'AG.TEMUCO',
+  ],
+  'Nar Bus': [
+    'CHILEPASAJES NAR', 'PASAJEBUS NAR', 'RECORRIDO NAR', 'VALDIVIA', 'SITIOWEB NAR',
+    'AG.P.LASCASAS1', 'AG.SAC', 'LOS.LAURELES', 'APP IGILLAIMA NAR', 'GORBEA',
+    'APP NAR', 'LANCO_CENTRO', 'CARAHUE', 'CHOL CHOL', 'COLLIPULLI', 'LONCOCHE',
+    'CUNCO_STGO', 'FREIRE', 'GALVARINO', 'MALALHUE', 'MELIPEUCO', 'NELTUME',
+    'NVA.IMPERIAL', 'PANGUI TERMINAL', 'PANGUIPULLI', 'PITRUFQUEN', 'PTO.SAAVEDRA',
+    'RADAL', 'RODOVIARIO TCO', 'RURAL', 'SANTIAGO BOL', 'VENTA RUTA',
+  ],
+};
+
+const normalizeAgencyName = (value) => String(value || '')
+  .normalize('NFD')
+  .replace(/[\u0300-\u036f]/g, '')
+  .replace(/[^A-Z0-9]/gi, '')
+  .toUpperCase();
+
+const COMPANY_AGENCY_KEYS = Object.fromEntries(
+  Object.entries(COMPANY_AGENCIES).map(([company, agencies]) => [
+    company,
+    new Set(agencies.map(normalizeAgencyName)),
+  ])
+);
 
 const getHeaders = () => {
   const token = localStorage.getItem('token');
@@ -97,6 +137,28 @@ const DashboardOperacionesRural = () => {
   const [isAgencyDropdownOpen, setIsAgencyDropdownOpen] = useState(false);
   const agencyDropdownRef = useRef(null);
 
+  const getAvailableAgencies = (data = dbData) => {
+    const agencies = data?.catalogos?.agencias || [];
+    const allowedAgencies = empresa === 'ALL' ? null : COMPANY_AGENCY_KEYS[empresa];
+    return agencies.filter(agency => !allowedAgencies || allowedAgencies.has(normalizeAgencyName(agency)));
+  };
+
+  const getAvailableOrigins = (data = dbData, agencies = getAvailableAgencies(data)) => {
+    if (empresa === 'ALL') return data?.catalogos?.origenes || [];
+
+    const agencySet = new Set(agencies);
+    const origins = new Set();
+    (data?.matriz_ruta_agencia || []).forEach(item => {
+      if (agencySet.has(item.agencia) && item.origen) {
+        origins.add(item.origen);
+      }
+    });
+    return [...origins].sort((a, b) => a.localeCompare(b, 'es'));
+  };
+
+  const availableAgencies = useMemo(() => getAvailableAgencies(), [dbData, empresa]);
+  const availableOrigins = useMemo(() => getAvailableOrigins(dbData, availableAgencies), [dbData, empresa, availableAgencies]);
+
   // Double scrollbar state and refs
   const topScrollRef = useRef(null);
   const tableScrollRef = useRef(null);
@@ -142,14 +204,18 @@ const DashboardOperacionesRural = () => {
 
       // Auto-seleccionar todas las agencias por defecto
       if (data?.catalogos?.agencias) {
+        const availableAgencies = getAvailableAgencies(data);
         setSelectedAgencias(prev => {
           if (prev && prev.length > 0) {
-            const intersection = prev.filter(a => data.catalogos.agencias.includes(a));
-            return intersection.length > 0 ? intersection : data.catalogos.agencias;
+            const intersection = prev.filter(a => availableAgencies.includes(a));
+            return intersection.length > 0 ? intersection : availableAgencies;
           }
-          return data.catalogos.agencias;
+          return availableAgencies;
         });
       }
+
+      const availableOrigins = getAvailableOrigins(data, getAvailableAgencies(data));
+      setSelectedOrigen(prev => (prev === 'ALL' || availableOrigins.includes(prev) ? prev : 'ALL'));
     } catch (err) {
       console.error(err);
       setError('Error al obtener las analíticas de operaciones rurales');
@@ -292,13 +358,14 @@ const DashboardOperacionesRural = () => {
 
   const toggleAllAgencies = (val) => {
     if (val) {
-      setSelectedAgencias(dbData?.catalogos?.agencias || []);
+      setSelectedAgencias(availableAgencies);
     } else {
       setSelectedAgencias([]);
     }
   };
 
   const handleAgencyCheckbox = (agencia) => {
+    if (!availableAgencies.includes(agencia)) return;
     setSelectedAgencias(prev => {
       if (prev.includes(agencia)) {
         return prev.filter(a => a !== agencia);
@@ -326,6 +393,19 @@ const DashboardOperacionesRural = () => {
       }
     });
   };
+
+  useEffect(() => {
+    setSelectedAgencias(prev => prev.filter(agencia => availableAgencies.includes(agencia)));
+    if (selectedAgencia !== 'ALL' && !availableAgencies.includes(selectedAgencia)) {
+      setSelectedAgencia('ALL');
+    }
+  }, [availableAgencies, selectedAgencia]);
+
+  useEffect(() => {
+    if (selectedOrigen !== 'ALL' && !availableOrigins.includes(selectedOrigen)) {
+      setSelectedOrigen('ALL');
+    }
+  }, [availableOrigins, selectedOrigen]);
 
   // Reconstruir tabla Pivot (Matriz)
   const renderPivotTable = () => {
@@ -577,7 +657,7 @@ const DashboardOperacionesRural = () => {
                     className="w-full px-3 py-2 bg-[var(--bg-secondary)]/[0.3] border border-[var(--border-color)] rounded-xl text-xs text-[var(--text-primary)] focus:border-blue-500 outline-none transition cursor-pointer"
                   >
                     <option value="ALL">Todas las Agencias</option>
-                    {(dbData?.catalogos?.agencias || []).map(a => (
+                    {availableAgencies.map(a => (
                       <option key={a} value={a}>{a}</option>
                     ))}
                   </select>
@@ -591,7 +671,7 @@ const DashboardOperacionesRural = () => {
                     className="w-full px-3 py-2 bg-[var(--bg-secondary)]/[0.3] border border-[var(--border-color)] rounded-xl text-xs text-[var(--text-primary)] focus:border-blue-500 outline-none transition cursor-pointer"
                   >
                     <option value="ALL">Todos los Orígenes</option>
-                    {(dbData?.catalogos?.origenes || []).map(o => (
+                    {availableOrigins.map(o => (
                       <option key={o} value={o}>{o}</option>
                     ))}
                   </select>
@@ -693,7 +773,7 @@ const DashboardOperacionesRural = () => {
                   <Filter size={14} className="text-blue-500" />
                   <span>
                     Agencias: {
-                      selectedAgencias.length === (dbData?.catalogos?.agencias || []).length
+                      selectedAgencias.length === availableAgencies.length
                         ? 'Todas'
                         : selectedAgencias.length === 0
                           ? 'Ninguna'
@@ -717,7 +797,7 @@ const DashboardOperacionesRural = () => {
                     </div>
 
                     <div className="max-h-[200px] overflow-y-auto space-y-1 pr-1 custom-scrollbar">
-                      {(dbData?.catalogos?.agencias || []).map(agencia => {
+                      {availableAgencies.map(agencia => {
                         const isChecked = selectedAgencias.includes(agencia);
                         return (
                           <label
