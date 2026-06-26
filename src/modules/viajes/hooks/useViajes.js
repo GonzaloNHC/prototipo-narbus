@@ -9,13 +9,13 @@ import {
   getViajesLowOccupancy,
   getViajesDailyPerformance
 } from '../services/viajesService';
-import { getLastWeekDateRange } from '../../../utils/dateRanges';
+import { getLastMonthDateRange } from '../../../utils/dateRanges';
 
 // Simple cache to store dashboard results
 const dashboardCache = new Map();
 
 export const useViajes = () => {
-  const { inicio, fin } = getLastWeekDateRange();
+  const { inicio, fin } = getLastMonthDateRange();
   const [loading, setLoading] = useState(false);
   const [loadingStats, setLoadingStats] = useState(false);
   const [loadingCharts, setLoadingCharts] = useState(false);
@@ -57,6 +57,17 @@ export const useViajes = () => {
     limit: 100000,
     threshold: 30
   });
+
+  useEffect(() => {
+    try {
+      if (filters.fecha_inicio && filters.fecha_fin) {
+        localStorage.setItem('global_fecha_inicio', filters.fecha_inicio);
+        localStorage.setItem('global_fecha_fin', filters.fecha_fin);
+      }
+    } catch (e) {
+      console.error('Error saving dates to localStorage', e);
+    }
+  }, [filters.fecha_inicio, filters.fecha_fin]);
 
   const abortControllerRef = useRef(null);
 
@@ -137,6 +148,8 @@ export const useViajes = () => {
 
       // Catalogs can be fetched in parallel too
       const catalogParams = {
+        fecha_inicio: filters.fecha_inicio,
+        fecha_fin: filters.fecha_fin,
         clasificacion: filters.clasificacion,
         conductor: filters.conductor,
         n_bus: filters.n_bus,
@@ -158,19 +171,19 @@ export const useViajes = () => {
         if (isMounted.current) {
           const newCatalogs = {
             conductores: filters.conductor?.length > 0
-              ? Array.from(new Set([...(catalogRes.conductores || []), ...catalogs.conductores]))
+              ? Array.from(new Set([...(catalogRes.conductores || []), ...filters.conductor]))
               : (catalogRes.conductores || []),
             buses: filters.n_bus?.length > 0
-              ? Array.from(new Set([...(catalogRes.buses || []), ...catalogs.buses]))
+              ? Array.from(new Set([...(catalogRes.buses || []), ...filters.n_bus]))
               : (catalogRes.buses || []),
             trayectos: filters.trayecto?.length > 0
-              ? Array.from(new Set([...(catalogRes.trayectos || []), ...catalogs.trayectos]))
+              ? Array.from(new Set([...(catalogRes.trayectos || []), ...filters.trayecto]))
               : (catalogRes.trayectos || []),
             horas_salida: filters.hora_salida?.length > 0
-              ? Array.from(new Set([...(catalogRes.horas_salida || []), ...catalogs.horas_salida]))
+              ? Array.from(new Set([...(catalogRes.horas_salida || []), ...filters.hora_salida]))
               : (catalogRes.horas_salida || []),
             rutas: filters.ruta?.length > 0
-              ? Array.from(new Set([...(catalogRes.rutas || []), ...catalogs.rutas]))
+              ? Array.from(new Set([...(catalogRes.rutas || []), ...filters.ruta]))
               : (catalogRes.rutas || []),
             clasificaciones: baseCatalogs.clasificaciones || [],
             dias_semana: baseCatalogs.dias_semana || []
@@ -238,6 +251,37 @@ export const useViajes = () => {
           page: 1
         };
       }
+
+      // Evitar re-peticiones y renders si los filtros no han cambiado
+      let hasChanges = false;
+      for (const key in newFilters) {
+        if (newFilters.hasOwnProperty(key)) {
+          const valPrev = prev[key];
+          const valNew = newFilters[key];
+
+          if (Array.isArray(valPrev) && Array.isArray(valNew)) {
+            if (valPrev.length !== valNew.length) {
+              hasChanges = true;
+              break;
+            }
+            const setPrev = new Set(valPrev);
+            if (!valNew.every(item => setPrev.has(item))) {
+              hasChanges = true;
+              break;
+            }
+          } else {
+            if (valPrev !== valNew) {
+              hasChanges = true;
+              break;
+            }
+          }
+        }
+      }
+
+      if (!hasChanges) {
+        return prev; // Retorna la misma referencia para cancelar render y fetch
+      }
+
       return { ...prev, ...newFilters };
     });
   };
