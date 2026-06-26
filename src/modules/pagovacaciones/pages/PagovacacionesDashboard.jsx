@@ -219,6 +219,7 @@ const PagovacacionesDashboard = ({ initialTable = 'employees', title = 'Pago Vac
   const [rowsData, setRowsData] = useState({ rows: [], total: 0, limit: PAGE_SIZE, offset: 0 });
   const [selectedTable, setSelectedTable] = useState(initialTable);
   const [sortBy, setSortBy] = useState(DEFAULT_SORT_BY_TABLE[initialTable] || 'id');
+  const [sortDir, setSortDir] = useState('ASC');
   const [employeesLookup, setEmployeesLookup] = useState({});
   const [employeeMetaLookup, setEmployeeMetaLookup] = useState({});
   const [employeesList, setEmployeesList] = useState([]);
@@ -251,9 +252,10 @@ const PagovacacionesDashboard = ({ initialTable = 'employees', title = 'Pago Vac
 
   const handleSort = (column) => {
     if (sortBy === column) {
-      setSortBy(`${column} DESC`);
+      setSortDir(prev => prev === 'ASC' ? 'DESC' : 'ASC');
     } else {
       setSortBy(column);
+      setSortDir('ASC');
     }
     setPage(1);
   };
@@ -376,12 +378,18 @@ const PagovacacionesDashboard = ({ initialTable = 'employees', title = 'Pago Vac
   }, [rowsData.rows, selectedTable, employeesLookup, employeeMetaLookup]);
 
   const visibleRows = useMemo(() => {
-    if (!search.trim()) return enrichedRows;
-    const needle = search.trim().toLowerCase();
-    return enrichedRows.filter(row =>
-      Object.values(row).some(value => String(value ?? '').toLowerCase().includes(needle))
-    );
-  }, [enrichedRows, search]);
+    let rows = enrichedRows;
+    if (search.trim()) {
+      const needle = search.trim().toLowerCase();
+      rows = rows.filter(row =>
+        Object.values(row).some(value => String(value ?? '').toLowerCase().includes(needle))
+      );
+    }
+    if (sortDir === 'DESC') {
+      rows = [...rows].reverse();
+    }
+    return rows;
+  }, [enrichedRows, search, sortDir]);
 
   const fetchInitialData = async () => {
     setLoading(true);
@@ -413,7 +421,7 @@ const PagovacacionesDashboard = ({ initialTable = 'employees', title = 'Pago Vac
         getPagovacacionesRows(selectedTable, {
           limit: PAGE_SIZE,
           offset,
-          order_by: sortBy,
+          order_by: sortBy.replace(/ DESC$/i, '').trim(), // siempre enviamos solo el nombre de columna
           anio: selectedYear || undefined,
           mes: selectedMonth || undefined
         })
@@ -520,6 +528,7 @@ const PagovacacionesDashboard = ({ initialTable = 'employees', title = 'Pago Vac
   const handleTableChange = (tableName) => {
     setSelectedTable(tableName);
     setSortBy(DEFAULT_SORT_BY_TABLE[tableName] || 'id');
+    setSortDir('ASC');
     setPage(1);
     setSearch('');
   };
@@ -596,9 +605,10 @@ const PagovacacionesDashboard = ({ initialTable = 'employees', title = 'Pago Vac
             <label className="pv-sort">
               <span>Ordenar</span>
               <select
-                value={sortBy}
+                value={sortBy.replace(/ DESC$/i, '').trim()}
                 onChange={(event) => {
                   setSortBy(event.target.value);
+                  setSortDir('ASC');
                   setPage(1);
                 }}
               >
@@ -677,11 +687,21 @@ const PagovacacionesDashboard = ({ initialTable = 'employees', title = 'Pago Vac
                 <>
                   <thead>
                     <tr>
-                      <th className="pv-employee-col">EMPLEADO</th>
-                      <th className="pv-center-col">AÑO</th>
-                      <th className="pv-center-col">DÍAS</th>
-                      <th className="pv-money-col">MONTO</th>
-                      <th className="pv-date-col">F. REGISTRO</th>
+                      <th className="pv-employee-col pv-sortable" onClick={() => handleSort('employee_id')}>
+                        EMPLEADO {sortBy === 'employee_id' && <span style={{ fontSize: '0.75rem' }}>{sortDir === 'DESC' ? '↓' : '↑'}</span>}
+                      </th>
+                      <th className="pv-center-col pv-sortable" onClick={() => handleSort('vacation_year')}>
+                        AÑO {sortBy === 'vacation_year' && <span style={{ fontSize: '0.75rem' }}>{sortDir === 'DESC' ? '↓' : '↑'}</span>}
+                      </th>
+                      <th className="pv-center-col pv-sortable" onClick={() => handleSort('days_paid')}>
+                        DÍAS {sortBy === 'days_paid' && <span style={{ fontSize: '0.75rem' }}>{sortDir === 'DESC' ? '↓' : '↑'}</span>}
+                      </th>
+                      <th className="pv-money-col pv-sortable" onClick={() => handleSort('payment_amount')}>
+                        MONTO {sortBy === 'payment_amount' && <span style={{ fontSize: '0.75rem' }}>{sortDir === 'DESC' ? '↓' : '↑'}</span>}
+                      </th>
+                      <th className="pv-date-col pv-sortable" onClick={() => handleSort('registration_date')}>
+                        F. REGISTRO {sortBy === 'registration_date' && <span style={{ fontSize: '0.75rem' }}>{sortDir === 'DESC' ? '↓' : '↑'}</span>}
+                      </th>
                       <th className="pv-actions-col">ACCIONES</th>
                     </tr>
                   </thead>
@@ -741,6 +761,11 @@ const PagovacacionesDashboard = ({ initialTable = 'employees', title = 'Pago Vac
                           onClick={() => handleSort(col.name)}
                         >
                           {COLUMN_LABELS[col.name] || col.name.toUpperCase()}
+                          {sortBy.replace(/ DESC$/i, '').trim() === col.name && (
+                            <span style={{ marginLeft: '4px', fontSize: '0.75rem' }}>
+                              {sortDir === 'DESC' ? '↓' : '↑'}
+                            </span>
+                          )}
                         </th>
                       ))}
                     </tr>
