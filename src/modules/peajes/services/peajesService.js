@@ -31,3 +31,17 @@ export const getPeajesRegistros = async (params) => {
         throw error;
     }
 };
+
+export const uploadPeajesRutaMaipo = async (formData) => {
+    try {
+        const response = await axios.post(`${API_URL}/api/v1/peajes/ruta-maipo/upload`, formData, {
+            headers: {
+                'Content-Type': 'multipart/form-data'
+            }
+        });
+        return response.data;
+    } catch (error) {
+        console.error('Error uploading peajes file:', error);
+        throw error;
+    }
+};

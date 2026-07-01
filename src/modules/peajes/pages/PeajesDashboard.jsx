@@ -1,13 +1,13 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { 
-  Building2, Calendar, CreditCard, Activity, MapPin, Bus
+  Building2, Calendar, CreditCard, Activity, MapPin, Bus, Upload, X
 } from 'lucide-react';
 import { 
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, 
   ResponsiveContainer, Legend, Cell, LabelList
 } from 'recharts';
 import { useTheme } from '../../../context/ThemeContext';
-import { getPeajesStats } from '../services/peajesService';
+import { getPeajesStats, uploadPeajesRutaMaipo } from '../services/peajesService';
 import PeajesFilter from '../components/PeajesFilter';
 import PageTitle from '../../../components/ui/PageTitle';
 
@@ -53,6 +53,46 @@ const PeajesDashboard = () => {
   const [selectedYear, setSelectedYear] = useState(new Date().getFullYear().toString());
   const [selectedMonth, setSelectedMonth] = useState('');
   const [stats, setStats] = useState(null);
+  const [isUploadOpen, setIsUploadOpen] = useState(false);
+  const [selectedFile, setSelectedFile] = useState(null);
+  const [isUploading, setIsUploading] = useState(false);
+  const [uploadError, setUploadError] = useState('');
+  const [uploadSuccess, setUploadSuccess] = useState('');
+
+  const handleUpload = async () => {
+    if (!selectedFile) return;
+    setIsUploading(true);
+    setUploadError('');
+    setUploadSuccess('');
+    
+    const formData = new FormData();
+    formData.append('file', selectedFile);
+    
+    try {
+      const response = await uploadPeajesRutaMaipo(formData);
+      setUploadSuccess(`Archivo importado exitosamente. Origen: ${response.origen}. Filas insertadas: ${response.filas_insertadas}`);
+      
+      const params = {
+        anio: selectedYear || undefined,
+        mes: selectedMonth || undefined,
+        empresa_id: selectedEmpresa || undefined
+      };
+      const res = await getPeajesStats(params);
+      setStats(res);
+      
+      setTimeout(() => {
+        setIsUploadOpen(false);
+        setSelectedFile(null);
+        setUploadSuccess('');
+      }, 2500);
+    } catch (error) {
+      console.error('Error uploading file:', error);
+      const errMsg = error.response?.data?.detail || 'Error al conectar con el servidor para la subida.';
+      setUploadError(errMsg);
+    } finally {
+      setIsUploading(false);
+    }
+  };
   const empresaIdsPorNombre = {
     'transportes sta.andrea': 1,
     'igi s.a.': 2,
@@ -163,8 +203,37 @@ const PeajesDashboard = () => {
         : 'var(--bg-secondary)', 
       transition: 'all 0.5s ease' 
     }}>
-      <div style={{ marginBottom: '3rem' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '3rem', flexWrap: 'wrap', gap: '1rem' }}>
         <PageTitle icon={CreditCard} title="Gastos en Peajes" subtitle="Análisis de costos operativos por peajes y concesionarias." color="#3b82f6" />
+        <button
+          onClick={() => setIsUploadOpen(true)}
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: '0.5rem',
+            padding: '0.75rem 1.5rem',
+            background: 'linear-gradient(135deg, #3b82f6 0%, #1d4ed8 100%)',
+            color: 'white',
+            border: 'none',
+            borderRadius: '0.75rem',
+            fontWeight: 'bold',
+            fontSize: '0.875rem',
+            cursor: 'pointer',
+            boxShadow: '0 4px 12px rgba(59, 130, 246, 0.3)',
+            transition: 'all 0.2s ease',
+          }}
+          onMouseOver={(e) => {
+            e.currentTarget.style.transform = 'translateY(-2px) scale(1.02)';
+            e.currentTarget.style.boxShadow = '0 6px 16px rgba(59, 130, 246, 0.4)';
+          }}
+          onMouseOut={(e) => {
+            e.currentTarget.style.transform = 'translateY(0) scale(1)';
+            e.currentTarget.style.boxShadow = '0 4px 12px rgba(59, 130, 246, 0.3)';
+          }}
+        >
+          <Upload size={18} />
+          Importar Tránsitos
+        </button>
       </div>
 
       <PeajesFilter 
@@ -422,6 +491,190 @@ const PeajesDashboard = () => {
         </div>
 
       </div>
+
+      {isUploadOpen && (
+        <div style={{
+          position: 'fixed',
+          top: 0,
+          left: 0,
+          right: 0,
+          bottom: 0,
+          background: 'rgba(15, 23, 42, 0.6)',
+          backdropFilter: 'blur(8px)',
+          WebkitBackdropFilter: 'blur(8px)',
+          display: 'flex',
+          justifyContent: 'center',
+          alignItems: 'center',
+          zIndex: 9999,
+          padding: '1rem',
+        }}>
+          <div style={{
+            background: isDarkMode ? '#0f172a' : 'white',
+            border: isDarkMode ? '1px solid rgba(255, 255, 255, 0.1)' : '1px solid rgba(0, 0, 0, 0.08)',
+            borderRadius: '1.5rem',
+            padding: '2rem',
+            width: '100%',
+            maxWidth: '500px',
+            boxShadow: '0 20px 50px rgba(0, 0, 0, 0.3)',
+            position: 'relative',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '1.5rem',
+            color: 'var(--text-primary)',
+          }}>
+            <button
+              onClick={() => {
+                setIsUploadOpen(false);
+                setSelectedFile(null);
+                setUploadError('');
+                setUploadSuccess('');
+              }}
+              style={{
+                position: 'absolute',
+                top: '1.25rem',
+                right: '1.25rem',
+                background: 'none',
+                border: 'none',
+                color: 'var(--text-secondary)',
+                cursor: 'pointer',
+                padding: 4,
+              }}
+            >
+              <X size={20} />
+            </button>
+
+            <div>
+              <h3 style={{ margin: 0, fontSize: '1.25rem', fontWeight: 800 }}>Importar Archivo de Tránsitos</h3>
+              <p style={{ margin: '0.25rem 0 0 0', fontSize: '0.85rem', color: 'var(--text-secondary)' }}>
+                Sube el archivo Excel de tránsitos peajes (.xls, .xlsx).
+              </p>
+            </div>
+
+            <div 
+              onDragOver={(e) => e.preventDefault()}
+              onDrop={(e) => {
+                e.preventDefault();
+                if (e.dataTransfer.files && e.dataTransfer.files[0]) {
+                  setSelectedFile(e.dataTransfer.files[0]);
+                }
+              }}
+              style={{
+                border: `2px dashed ${selectedFile ? '#10b981' : '#3b82f6'}40`,
+                background: isDarkMode ? 'rgba(30, 41, 59, 0.3)' : 'rgba(241, 245, 249, 0.5)',
+                borderRadius: '1rem',
+                padding: '2.5rem 1.5rem',
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: '0.75rem',
+                cursor: 'pointer',
+                transition: 'all 0.3s ease',
+              }}
+              onClick={() => document.getElementById('peaje-file-input').click()}
+            >
+              <input
+                id="peaje-file-input"
+                type="file"
+                accept=".xls,.xlsx"
+                onChange={(e) => {
+                  if (e.target.files && e.target.files[0]) {
+                    setSelectedFile(e.target.files[0]);
+                  }
+                }}
+                style={{ display: 'none' }}
+              />
+              <Upload size={36} style={{ color: selectedFile ? '#10b981' : '#3b82f6' }} />
+              {selectedFile ? (
+                <div style={{ textAlign: 'center' }}>
+                  <p style={{ margin: 0, fontSize: '0.9rem', fontWeight: 'bold', color: '#10b981' }}>{selectedFile.name}</p>
+                  <p style={{ margin: '0.15rem 0 0 0', fontSize: '0.75rem', color: 'var(--text-secondary)' }}>
+                    {(selectedFile.size / 1024).toFixed(1)} KB
+                  </p>
+                </div>
+              ) : (
+                <div style={{ textAlign: 'center' }}>
+                  <p style={{ margin: 0, fontSize: '0.9rem', fontWeight: 'bold' }}>Arrastra tu archivo aquí o haz clic</p>
+                  <p style={{ margin: '0.15rem 0 0 0', fontSize: '0.75rem', color: 'var(--text-secondary)' }}>
+                    Formatos soportados: Excel (.xls, .xlsx)
+                  </p>
+                </div>
+              )}
+            </div>
+
+            {uploadError && (
+              <div style={{
+                background: 'rgba(244, 63, 94, 0.1)',
+                border: '1px solid rgba(244, 63, 94, 0.2)',
+                color: '#f43f5e',
+                padding: '0.75rem 1rem',
+                borderRadius: '0.75rem',
+                fontSize: '0.8rem',
+                fontWeight: 600,
+              }}>
+                {uploadError}
+              </div>
+            )}
+
+            {uploadSuccess && (
+              <div style={{
+                background: 'rgba(16, 185, 129, 0.1)',
+                border: '1px solid rgba(16, 185, 129, 0.2)',
+                color: '#10b981',
+                padding: '0.75rem 1rem',
+                borderRadius: '0.75rem',
+                fontSize: '0.8rem',
+                fontWeight: 600,
+              }}>
+                {uploadSuccess}
+              </div>
+            )}
+
+            <div style={{ display: 'flex', gap: '0.75rem', justifyContent: 'flex-end', marginTop: '0.5rem' }}>
+              <button
+                onClick={() => {
+                  setIsUploadOpen(false);
+                  setSelectedFile(null);
+                  setUploadError('');
+                  setUploadSuccess('');
+                }}
+                style={{
+                  padding: '0.625rem 1.25rem',
+                  borderRadius: '0.75rem',
+                  border: `1px solid ${isDarkMode ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.1)'}`,
+                  background: 'none',
+                  color: 'var(--text-secondary)',
+                  fontWeight: 'bold',
+                  fontSize: '0.85rem',
+                  cursor: 'pointer',
+                }}
+                disabled={isUploading}
+              >
+                Cancelar
+              </button>
+              <button
+                onClick={handleUpload}
+                style={{
+                  padding: '0.625rem 1.5rem',
+                  borderRadius: '0.75rem',
+                  border: 'none',
+                  background: selectedFile && !isUploading ? '#3b82f6' : 'rgba(0,0,0,0.1)',
+                  color: selectedFile && !isUploading ? 'white' : 'var(--text-secondary)',
+                  fontWeight: 'bold',
+                  fontSize: '0.85rem',
+                  cursor: selectedFile && !isUploading ? 'pointer' : 'not-allowed',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '0.5rem',
+                }}
+                disabled={!selectedFile || isUploading}
+              >
+                {isUploading ? 'Subiendo...' : 'Subir Archivo'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       <style>{`
         .premium-card {
