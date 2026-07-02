@@ -360,6 +360,7 @@ const CombustibleHistorial = () => {
                 <th className="text-left pb-4 font-bold text-xs uppercase text-gray-400">Auxiliar</th>
                 <th className="text-right pb-4 font-bold text-xs uppercase text-gray-400">Litros</th>
                 <th className="text-right pb-4 font-bold text-xs uppercase text-gray-400">Km</th>
+                <th className="text-right pb-4 font-bold text-xs uppercase text-gray-400">Odómetro</th>
                 <th 
                   onClick={() => handleSort('rendimiento')}
                   className="text-right pb-4 font-bold text-xs uppercase text-gray-400 cursor-pointer hover:text-blue-500 transition"
@@ -372,10 +373,10 @@ const CombustibleHistorial = () => {
             <tbody>
               {loading ? (
                 Array.from({ length: 6 }).map((_, i) => (
-                  <tr key={i}><td colSpan="9" className="p-4"><div className="h-4 bg-gray-100 animate-pulse rounded" /></td></tr>
+                  <tr key={i}><td colSpan="11" className="p-4"><div className="h-4 bg-gray-100 animate-pulse rounded" /></td></tr>
                 ))
               ) : sortedAndFiltered.length === 0 ? (
-                <tr><td colSpan="9" className="py-12 text-center text-gray-400">Sin registros detallados</td></tr>
+                <tr><td colSpan="11" className="py-12 text-center text-gray-400">Sin registros detallados</td></tr>
               ) : sortedAndFiltered.map((row, i) => {
                 const trip = row.viajes && row.viajes.length > 0 ? row.viajes[0] : {};
                 return (
@@ -388,6 +389,7 @@ const CombustibleHistorial = () => {
                     <td className="text-[10px] text-gray-400 truncate max-w-[120px]">{trip.auxiliar1 || '—'}</td>
                     <td className="text-right font-medium text-xs">{fmtNum(row.litros_cargados, 1)} L</td>
                     <td className="text-right font-medium text-xs">{fmtNum(row.km_recorridos, 0)} Km</td>
+                    <td className="text-right font-medium text-xs text-gray-500">{fmtNum(row.odometro, 0)} Km</td>
                     <td className="text-right">
                       <span className={`text-[10px] font-black px-1.5 py-0.5 rounded ${row.rendimiento > 3.2 ? 'bg-emerald-500/10 text-emerald-500' : 'bg-blue-500/10 text-blue-500'}`}>
                         {fmtNum(row.rendimiento, 2)}

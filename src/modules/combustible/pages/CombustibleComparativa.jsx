@@ -61,6 +61,7 @@ const UnitComparisonColumn = ({ unitId, stats, logs, color }) => {
                     <th className="p-3 text-[9px] font-black uppercase text-[var(--text-secondary)]">Origen - Destino / Responsable</th>
                     <th className="p-3 text-[9px] font-black uppercase text-right text-[var(--text-secondary)]">Litros</th>
                     <th className="p-3 text-[9px] font-black uppercase text-right text-[var(--text-secondary)]">Km Recorridos</th>
+                    <th className="p-3 text-[9px] font-black uppercase text-right text-[var(--text-secondary)]">Odómetro</th>
                     <th className="p-3 text-[9px] font-black uppercase text-right text-[var(--text-secondary)]">Rend.</th>
                   </tr>
                 </thead>
@@ -91,6 +92,9 @@ const UnitComparisonColumn = ({ unitId, stats, logs, color }) => {
                         </td>
                         <td className="p-3 text-[10px] font-bold text-right text-[var(--text-secondary)]">
                           {log.km.toLocaleString('es-CL')} Km
+                        </td>
+                        <td className="p-3 text-[10px] font-medium text-right text-gray-500">
+                          {log.odometro ? log.odometro.toLocaleString('es-CL') : '—'} Km
                         </td>
                         <td className={`p-3 text-[10px] font-black text-right ${log.rendimiento && log.rendimiento >= (log.ideal || 3.0) ? 'text-emerald-500' : 'text-red-400'}`}>
                           <div className="flex flex-col items-end">
@@ -125,6 +129,7 @@ const UnitComparisonColumn = ({ unitId, stats, logs, color }) => {
                           <td className="py-2 px-3 text-[9px] font-medium text-right text-[var(--text-secondary)]">
                             {viaje.distancia_ruta?.toLocaleString('es-CL')} Km
                           </td>
+                          <td className="py-2 px-3"></td>
                           <td className="py-2 px-3"></td>
                         </tr>
                       ))}
@@ -315,6 +320,7 @@ const CombustibleComparativa = () => {
           rendimiento: isNaN(parsedRend) ? null : parsedRend,
           litros: parseFloat(d.litros_cargados) || 0,
           km: parseFloat(d.km_recorridos) || 0,
+          odometro: parseFloat(d.odometro) || 0,
           conductor1: firstTrip?.conductor1?.trim() || '---',
           conductor2: firstTrip?.conductor2?.trim() || '---',
           auxiliar: firstTrip?.auxiliar1?.trim() || '---',
