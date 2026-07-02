@@ -162,6 +162,7 @@ const CombustibleBusDetalle = () => {
               rendimiento_valido: isValidRendimiento(realCalc),
               litros: litrosVal,
               km: kmVal,
+              odometro: parseFloat(d.odometro) || 0,
             };
           });
 
@@ -426,6 +427,12 @@ const CombustibleBusDetalle = () => {
                   Km {sortConfig.key === 'km_dia' && (sortConfig.direction === 'asc' ? 'â†‘' : 'â†“')}
                 </th>
                 <th 
+                  onClick={() => handleSort('odometro')}
+                  className="pb-4 font-bold text-xs uppercase text-gray-400 text-right cursor-pointer hover:text-blue-600 transition"
+                >
+                  Odómetro {sortConfig.key === 'odometro' && (sortConfig.direction === 'asc' ? '↑' : '↓')}
+                </th>
+                <th 
                   onClick={() => handleSort('rendimiento_dia')}
                   className="pb-4 font-bold text-xs uppercase text-gray-400 text-right cursor-pointer hover:text-blue-600 transition"
                 >
@@ -456,6 +463,7 @@ const CombustibleBusDetalle = () => {
                   </td>
                   <td className="py-4 text-sm text-right text-gray-600">{detail.litros_dia}</td>
                   <td className="py-4 text-sm text-right text-gray-600">{detail.km_dia || '-'}</td>
+                  <td className="py-4 text-sm text-right text-gray-500">{detail.odometro ? detail.odometro.toLocaleString('es-CL') : '—'} Km</td>
                   <td className={`py-4 text-sm text-right font-bold ${detail.rendimiento_valido ? 'text-blue-600 group-hover:text-blue-700' : 'text-red-500'}`}>
                     {detail.rendimiento_valido ? detail.rendimiento_dia?.toFixed(2) : 'Revisar'}
                   </td>
@@ -498,7 +506,7 @@ const CombustibleBusDetalle = () => {
 
             <div className="p-8">
               {/* Statistics Cards */}
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-10">
+              <div className="grid grid-cols-1 md:grid-cols-4 gap-6 mb-10">
                 <div className="p-5 rounded-2xl bg-blue-50 border border-blue-100 dark:bg-blue-950/20 dark:border-blue-900/30 text-blue-900 dark:text-blue-200">
                   <p className="text-[10px] font-black text-blue-600 dark:text-blue-400 uppercase tracking-widest mb-1 text-center">Rendimiento Real</p>
                   <p className="text-2xl font-black text-blue-900 dark:text-blue-100 text-center">
@@ -509,6 +517,13 @@ const CombustibleBusDetalle = () => {
                 <div className="p-5 rounded-2xl bg-orange-50 border border-orange-100 dark:bg-orange-950/20 dark:border-orange-900/30 text-orange-900 dark:text-orange-200">
                   <p className="text-[10px] font-black text-orange-600 dark:text-orange-400 uppercase tracking-widest mb-1 text-center">Litros Consumidos</p>
                   <p className="text-2xl font-black text-orange-900 dark:text-orange-100 text-center">{selectedEvent.litros.toFixed(1)} <span className="text-xs font-bold opacity-50">L</span></p>
+                </div>
+                <div className="p-5 rounded-2xl bg-purple-50 border border-purple-100 dark:bg-purple-950/20 dark:border-purple-900/30 text-purple-900 dark:text-purple-200">
+                  <p className="text-[10px] font-black text-purple-600 dark:text-purple-400 uppercase tracking-widest mb-1 text-center">Odómetro de Carga</p>
+                  <p className="text-2xl font-black text-purple-900 dark:text-purple-100 text-center">
+                    {selectedEvent.odometro ? selectedEvent.odometro.toLocaleString('es-CL') : '—'}
+                    {selectedEvent.odometro && <span className="text-xs font-bold opacity-50"> Km</span>}
+                  </p>
                 </div>
                 <div className="p-5 rounded-2xl bg-emerald-600/10 border border-emerald-500/20 flex flex-col items-center justify-center">
                   <p className="text-[10px] font-black text-emerald-400 uppercase tracking-widest mb-1">Estado</p>
