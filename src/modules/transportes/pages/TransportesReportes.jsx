@@ -71,10 +71,6 @@ const TransportesReportes = () => {
     fetchReport();
   };
 
-  const handlePrint = () => {
-    window.print();
-  };
-
   const formatCurrency = (val) => {
     return new Intl.NumberFormat('es-CL', { style: 'currency', currency: 'CLP', minimumFractionDigits: 0 }).format(val);
   };
@@ -83,6 +79,89 @@ const TransportesReportes = () => {
     if (!dateStr) return '-';
     const d = new Date(dateStr + 'T00:00:00');
     return d.toLocaleDateString('es-CL', { day: '2-digit', month: '2-digit', year: 'numeric' });
+  };
+
+  const escapeHtml = (value) => {
+    return String(value ?? '')
+      .replaceAll('&', '&amp;')
+      .replaceAll('<', '&lt;')
+      .replaceAll('>', '&gt;')
+      .replaceAll('"', '&quot;')
+      .replaceAll("'", '&#039;');
+  };
+
+  const handlePrint = () => {
+    const printWindow = window.open('', '_blank', 'width=1200,height=800');
+    if (!printWindow) return;
+
+    const rows = reportData.viajes || [];
+    const generatedAt = new Date().toLocaleString('es-CL');
+    const filtersText = `Rango ${formatDate(fechaInicio)} al ${formatDate(fechaFin)}${cliente ? ` | Cliente: ${cliente}` : ''}`;
+    const rowsHtml = rows.length
+      ? rows.map((v) => `
+          <tr>
+            <td>#${escapeHtml(v.numero)}</td>
+            <td>${escapeHtml(formatDate(v.fecha_salida))}</td>
+            <td>${escapeHtml(v.institucion)}</td>
+            <td>${escapeHtml(v.servicio)}</td>
+            <td>${escapeHtml(v.factura ? `Factura N° ${v.factura}` : (v.sin_factura ? 'Sin Factura' : 'Pendiente'))}</td>
+            <td class="right">${escapeHtml(formatCurrency(v.valor))}</td>
+            <td class="right">${escapeHtml(formatCurrency(v.monto_pagado))}</td>
+            <td class="right">${escapeHtml(formatCurrency(v.saldo))}</td>
+            <td>${escapeHtml((v.estado_pago || 'Pendiente').toUpperCase())}</td>
+          </tr>
+        `).join('')
+      : '<tr><td colspan="9" class="empty">No se encontraron registros para imprimir.</td></tr>';
+
+    printWindow.document.write(`
+      <!doctype html>
+      <html>
+        <head>
+          <title>Detalle Viajes Especiales</title>
+          <style>
+            @page { size: landscape; margin: 12mm; }
+            body { font-family: Arial, sans-serif; color: #0f172a; margin: 0; }
+            header { border-bottom: 2px solid #2563eb; padding-bottom: 10px; margin-bottom: 14px; }
+            h1 { margin: 0; color: #1d4ed8; font-size: 20px; }
+            .meta { margin-top: 6px; color: #475569; font-size: 12px; }
+            table { width: 100%; border-collapse: collapse; font-size: 10px; }
+            th { background: #e2e8f0; color: #0f172a; text-align: left; font-weight: 700; }
+            th, td { border: 1px solid #cbd5e1; padding: 6px; vertical-align: top; }
+            .right { text-align: right; white-space: nowrap; }
+            .empty { text-align: center; padding: 18px; color: #64748b; }
+          </style>
+        </head>
+        <body>
+          <header>
+            <h1>NARBUS - DETALLE DE VIAJES ESPECIALES</h1>
+            <div class="meta">${escapeHtml(filtersText)}</div>
+            <div class="meta">Generado: ${escapeHtml(generatedAt)} | Registros: ${rows.length}</div>
+          </header>
+          <table>
+            <thead>
+              <tr>
+                <th>Viaje N°</th>
+                <th>Fecha</th>
+                <th>Institución / Cliente</th>
+                <th>Servicio / Destino</th>
+                <th>Factura N°</th>
+                <th>Valor Neto</th>
+                <th>Monto Pagado</th>
+                <th>Saldo Pendiente</th>
+                <th>Estado</th>
+              </tr>
+            </thead>
+            <tbody>${rowsHtml}</tbody>
+          </table>
+        </body>
+      </html>
+    `);
+    printWindow.document.close();
+    printWindow.focus();
+    setTimeout(() => {
+      printWindow.print();
+      printWindow.close();
+    }, 250);
   };
 
   return (

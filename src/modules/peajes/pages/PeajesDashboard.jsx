@@ -1,26 +1,26 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { 
-  Building2, Calendar, CreditCard, Activity, MapPin, Bus, Upload, Loader2, FileSpreadsheet
+import {
+  Building2, Calendar, CreditCard, Activity, MapPin, Bus, Upload, X
 } from 'lucide-react';
-import { 
-  BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, 
+import {
+  BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip,
   ResponsiveContainer, Legend, Cell, LabelList
 } from 'recharts';
 import { useTheme } from '../../../context/ThemeContext';
-import { getPeajesStats, uploadTagPeajes, getPeajesRegistros } from '../services/peajesService';
+import { getPeajesStats, uploadPeajesRutaMaipo } from '../services/peajesService';
 import PeajesFilter from '../components/PeajesFilter';
 import PageTitle from '../../../components/ui/PageTitle';
 
 const StatCard = ({ icon: Icon, label, value, color, loading, subText }) => (
   <div className="premium-card animate-slide-up" style={{ padding: '1.5rem', display: 'flex', flexDirection: 'column', gap: '1rem' }}>
     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-      <div style={{ 
-        width: 48, 
-        height: 48, 
-        borderRadius: '1rem', 
-        background: `${color}15`, 
-        display: 'flex', 
-        alignItems: 'center', 
+      <div style={{
+        width: 48,
+        height: 48,
+        borderRadius: '1rem',
+        background: `${color}15`,
+        display: 'flex',
+        alignItems: 'center',
         justifyContent: 'center',
         border: `1px solid ${color}30`
       }}>
@@ -53,49 +53,25 @@ const PeajesDashboard = () => {
   const [selectedYear, setSelectedYear] = useState(new Date().getFullYear().toString());
   const [selectedMonth, setSelectedMonth] = useState('');
   const [stats, setStats] = useState(null);
-  
-  // Concesionaria States
-  const [concesionarias, setConcesionarias] = useState([]);
-  const [selectedConcesionaria, setSelectedConcesionaria] = useState('');
-
-  // Detailed Transits States
-  const [registros, setRegistros] = useState([]);
-  const [registrosLoading, setRegistrosLoading] = useState(false);
-  const [registrosPage, setRegistrosPage] = useState(1);
-  const registrosLimit = 15;
-
-  // Upload States
-  const [isUploadModalOpen, setIsUploadModalOpen] = useState(false);
+  const [isUploadOpen, setIsUploadOpen] = useState(false);
   const [selectedFile, setSelectedFile] = useState(null);
-  const [uploading, setUploading] = useState(false);
-  const [uploadResult, setUploadResult] = useState(null);
+  const [isUploading, setIsUploading] = useState(false);
   const [uploadError, setUploadError] = useState('');
+  const [uploadSuccess, setUploadSuccess] = useState('');
 
-  const handleFileChange = (e) => {
-    const file = e.target.files[0];
-    if (file) {
-      const ext = file.name.split('.').pop().toLowerCase();
-      if (ext === 'csv' || ext === 'xlsx' || ext === 'xls') {
-        setSelectedFile(file);
-        setUploadError('');
-        setUploadResult(null);
-      } else {
-        setSelectedFile(null);
-        setUploadError('Por favor selecciona un archivo Excel (.xlsx, .xls) o CSV (.csv)');
-      }
-    }
-  };
-
-  const handleUploadSubmit = async () => {
+  const handleUpload = async () => {
     if (!selectedFile) return;
-    setUploading(true);
+    setIsUploading(true);
     setUploadError('');
-    setUploadResult(null);
+    setUploadSuccess('');
+
+    const formData = new FormData();
+    formData.append('file', selectedFile);
+
     try {
-      const result = await uploadTagPeajes(selectedFile);
-      setUploadResult(result);
-      
-      // Reload stats to reflect the new data
+      const response = await uploadPeajesRutaMaipo(formData);
+      setUploadSuccess(`Archivo importado exitosamente. Origen: ${response.origen}. Filas insertadas: ${response.filas_insertadas}`);
+
       const params = {
         anio: selectedYear || undefined,
         mes: selectedMonth || undefined,
@@ -103,21 +79,20 @@ const PeajesDashboard = () => {
       };
       const res = await getPeajesStats(params);
       setStats(res);
-    } catch (err) {
-      console.error(err);
-      setUploadError(err.response?.data?.detail || 'Error al subir y procesar el archivo.');
+
+      setTimeout(() => {
+        setIsUploadOpen(false);
+        setSelectedFile(null);
+        setUploadSuccess('');
+      }, 2500);
+    } catch (error) {
+      console.error('Error uploading file:', error);
+      const errMsg = error.response?.data?.detail || 'Error al conectar con el servidor para la subida.';
+      setUploadError(errMsg);
     } finally {
-      setUploading(false);
+      setIsUploading(false);
     }
   };
-
-  const handleCloseModal = () => {
-    setIsUploadModalOpen(false);
-    setSelectedFile(null);
-    setUploadResult(null);
-    setUploadError('');
-  };
-
   const empresaIdsPorNombre = {
     'transportes sta.andrea': 1,
     'igi s.a.': 2,
@@ -242,18 +217,18 @@ const PeajesDashboard = () => {
 
   const monthlyCompanyData = useMemo(() => {
     if (!stats?.gasto_por_mes_empresa) return { data: [], empresas: [] };
-    
+
     // Group by month
     const groups = {};
     const empresaNames = new Set();
-    
+
     stats.gasto_por_mes_empresa.forEach(item => {
       const key = `${getMonthName(item.mes)} ${item.anio}`;
       if (!groups[key]) groups[key] = { name: key };
       groups[key][item.empresa] = item.monto;
       empresaNames.add(item.empresa);
     });
-    
+
     return {
       data: Object.values(groups),
       empresas: Array.from(empresaNames)
@@ -263,43 +238,48 @@ const PeajesDashboard = () => {
   const COMPANY_COLORS = ['#3b82f6', '#10b981', '#f59e0b', '#f43f5e', '#8b5cf6'];
 
   return (
-    <div style={{ 
-      padding: '2.5rem', 
-      minHeight: '100vh', 
-      background: isDarkMode 
-        ? 'radial-gradient(circle at top right, #0f172a 0%, #020617 100%)' 
-        : 'var(--bg-secondary)', 
-      transition: 'all 0.5s ease' 
+    <div style={{
+      padding: '2.5rem',
+      minHeight: '100vh',
+      background: isDarkMode
+        ? 'radial-gradient(circle at top right, #0f172a 0%, #020617 100%)'
+        : 'var(--bg-secondary)',
+      transition: 'all 0.5s ease'
     }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '3rem', flexWrap: 'wrap', gap: '1rem' }}>
         <PageTitle icon={CreditCard} title="Gastos en Peajes" subtitle="Análisis de costos operativos por peajes y concesionarias." color="#3b82f6" />
-        
         <button
-          onClick={() => setIsUploadModalOpen(true)}
+          onClick={() => setIsUploadOpen(true)}
           style={{
             display: 'flex',
             alignItems: 'center',
             gap: '0.5rem',
             padding: '0.75rem 1.5rem',
-            background: '#3b82f6',
-            color: '#ffffff',
-            borderRadius: '1rem',
+            background: 'linear-gradient(135deg, #3b82f6 0%, #1d4ed8 100%)',
+            color: 'white',
             border: 'none',
-            fontSize: '0.85rem',
-            fontWeight: 800,
+            borderRadius: '0.75rem',
+            fontWeight: 'bold',
+            fontSize: '0.875rem',
             cursor: 'pointer',
-            boxShadow: '0 4px 14px rgba(59, 130, 246, 0.4)',
-            transition: 'all 0.2s ease-in-out'
+            boxShadow: '0 4px 12px rgba(59, 130, 246, 0.3)',
+            transition: 'all 0.2s ease',
           }}
-          onMouseEnter={(e) => e.target.style.transform = 'translateY(-2px)'}
-          onMouseLeave={(e) => e.target.style.transform = 'translateY(0)'}
+          onMouseOver={(e) => {
+            e.currentTarget.style.transform = 'translateY(-2px) scale(1.02)';
+            e.currentTarget.style.boxShadow = '0 6px 16px rgba(59, 130, 246, 0.4)';
+          }}
+          onMouseOut={(e) => {
+            e.currentTarget.style.transform = 'translateY(0) scale(1)';
+            e.currentTarget.style.boxShadow = '0 4px 12px rgba(59, 130, 246, 0.3)';
+          }}
         >
-          <Upload size={16} />
-          Subir Detalle Tag
+          <Upload size={18} />
+          Importar Tránsitos
         </button>
       </div>
 
-      <PeajesFilter 
+      <PeajesFilter
         empresas={empresas}
         selectedEmpresa={selectedEmpresa}
         onEmpresaChange={setSelectedEmpresa}
@@ -314,24 +294,24 @@ const PeajesDashboard = () => {
 
       {/* KPI Row */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: '1.5rem', marginBottom: '2.5rem' }}>
-        <StatCard 
-          icon={CreditCard} 
-          label="Gastos Totales" 
-          value={formatCurrency(stats?.total_gastos || 0)} 
-          color="#3b82f6" 
-          loading={loading} 
+        <StatCard
+          icon={CreditCard}
+          label="Gastos Totales"
+          value={formatCurrency(stats?.total_gastos || 0)}
+          color="#3b82f6"
+          loading={loading}
         />
-        <StatCard 
-          icon={Activity} 
-          label="Promedio Gasto Mensual" 
-          value={formatCurrency(stats?.promedio_mensual || 0)} 
-          color="#10b981" 
-          loading={loading} 
+        <StatCard
+          icon={Activity}
+          label="Promedio Gasto Mensual"
+          value={formatCurrency(stats?.promedio_mensual || 0)}
+          color="#10b981"
+          loading={loading}
         />
       </div>
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(12, 1fr)', gap: '1.5rem', marginBottom: '2.5rem' }}>
-        
+
         {/* Monthly Bar Chart */}
         <div className="premium-card" style={{ gridColumn: 'span 6', padding: '2rem' }}>
           <h3 style={{ color: 'var(--text-primary)', fontSize: '1.1rem', fontWeight: 800, marginBottom: '2rem', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
@@ -352,9 +332,9 @@ const PeajesDashboard = () => {
                   </linearGradient>
                 </defs>
                 <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={isDarkMode ? 'rgba(255, 255, 255, 0.02)' : 'rgba(0, 0, 0, 0.02)'} />
-                <XAxis dataKey="name" axisLine={{ stroke: '#475569', strokeWidth: 1 }} tickLine={false} tick={{fill: isDarkMode ? '#94a3b8' : '#475569', fontSize: 11, fontWeight: 700}} />
-                <YAxis axisLine={{ stroke: '#475569', strokeWidth: 1 }} tickLine={false} tick={{fill: isDarkMode ? '#94a3b8' : '#475569', fontSize: 11, fontWeight: 700}} />
-                <Tooltip 
+                <XAxis dataKey="name" axisLine={{ stroke: '#475569', strokeWidth: 1 }} tickLine={false} tick={{ fill: isDarkMode ? '#94a3b8' : '#475569', fontSize: 11, fontWeight: 700 }} />
+                <YAxis axisLine={{ stroke: '#475569', strokeWidth: 1 }} tickLine={false} tick={{ fill: isDarkMode ? '#94a3b8' : '#475569', fontSize: 11, fontWeight: 700 }} />
+                <Tooltip
                   contentStyle={{
                     background: isDarkMode ? 'rgba(15, 23, 42, 0.95)' : 'rgba(255, 255, 255, 0.95)',
                     backdropFilter: 'blur(12px)',
@@ -369,14 +349,14 @@ const PeajesDashboard = () => {
                   formatter={(value) => formatCurrency(value)}
                 />
                 <Bar dataKey="monto" radius={[8, 8, 0, 0]} barSize={50}>
-                    {monthlyData.map((entry, index) => (
-                        <Cell 
-                          key={`cell-${index}`} 
-                          fill={index === monthlyData.length - 1 ? 'url(#activeGrad)' : 'url(#inactiveGrad)'} 
-                          stroke="#3b82f6"
-                          strokeWidth={1}
-                        />
-                    ))}
+                  {monthlyData.map((entry, index) => (
+                    <Cell
+                      key={`cell-${index}`}
+                      fill={index === monthlyData.length - 1 ? 'url(#activeGrad)' : 'url(#inactiveGrad)'}
+                      stroke="#3b82f6"
+                      strokeWidth={1}
+                    />
+                  ))}
                 </Bar>
               </BarChart>
             </ResponsiveContainer>
@@ -415,9 +395,9 @@ const PeajesDashboard = () => {
                   </linearGradient>
                 </defs>
                 <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={isDarkMode ? 'rgba(255, 255, 255, 0.02)' : 'rgba(0, 0, 0, 0.02)'} />
-                <XAxis dataKey="name" axisLine={{ stroke: '#475569', strokeWidth: 1 }} tickLine={false} tick={{fill: isDarkMode ? '#94a3b8' : '#475569', fontSize: 11, fontWeight: 700}} />
-                <YAxis axisLine={{ stroke: '#475569', strokeWidth: 1 }} tickLine={false} tick={{fill: isDarkMode ? '#94a3b8' : '#475569', fontSize: 11, fontWeight: 700}} />
-                <Tooltip 
+                <XAxis dataKey="name" axisLine={{ stroke: '#475569', strokeWidth: 1 }} tickLine={false} tick={{ fill: isDarkMode ? '#94a3b8' : '#475569', fontSize: 11, fontWeight: 700 }} />
+                <YAxis axisLine={{ stroke: '#475569', strokeWidth: 1 }} tickLine={false} tick={{ fill: isDarkMode ? '#94a3b8' : '#475569', fontSize: 11, fontWeight: 700 }} />
+                <Tooltip
                   contentStyle={{
                     background: isDarkMode ? 'rgba(15, 23, 42, 0.95)' : 'rgba(255, 255, 255, 0.95)',
                     backdropFilter: 'blur(12px)',
@@ -433,13 +413,13 @@ const PeajesDashboard = () => {
                 />
                 <Legend iconType="circle" />
                 {monthlyCompanyData.empresas.map((emp, idx) => (
-                  <Bar 
-                    key={emp} 
-                    dataKey={emp} 
-                    fill={`url(#colorCompany_${idx % COMPANY_COLORS.length})`} 
+                  <Bar
+                    key={emp}
+                    dataKey={emp}
+                    fill={`url(#colorCompany_${idx % COMPANY_COLORS.length})`}
                     stroke={COMPANY_COLORS[idx % COMPANY_COLORS.length]}
                     strokeWidth={1}
-                    radius={[8, 8, 0, 0]} 
+                    radius={[8, 8, 0, 0]}
                   />
                 ))}
               </BarChart>
@@ -466,15 +446,15 @@ const PeajesDashboard = () => {
                 </defs>
                 <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke={isDarkMode ? 'rgba(255, 255, 255, 0.02)' : 'rgba(0, 0, 0, 0.02)'} />
                 <XAxis type="number" hide />
-                <YAxis 
-                  dataKey="peaje" 
-                  type="category" 
-                  axisLine={{ stroke: '#475569', strokeWidth: 1 }} 
-                  tickLine={false} 
-                  tick={{fill: isDarkMode ? '#94a3b8' : '#475569', fontSize: 10, fontWeight: 700}}
+                <YAxis
+                  dataKey="peaje"
+                  type="category"
+                  axisLine={{ stroke: '#475569', strokeWidth: 1 }}
+                  tickLine={false}
+                  tick={{ fill: isDarkMode ? '#94a3b8' : '#475569', fontSize: 10, fontWeight: 700 }}
                   width={120}
                 />
-                <Tooltip 
+                <Tooltip
                   contentStyle={{
                     background: isDarkMode ? 'rgba(15, 23, 42, 0.95)' : 'rgba(255, 255, 255, 0.95)',
                     backdropFilter: 'blur(12px)',
@@ -489,11 +469,11 @@ const PeajesDashboard = () => {
                   formatter={(value) => formatCurrency(value)}
                 />
                 <Bar dataKey="monto" fill="url(#colorTopPeajes)" stroke="#f59e0b" strokeWidth={1} radius={[0, 6, 6, 0]} barSize={20}>
-                  <LabelList 
-                    dataKey="monto" 
-                    position="right" 
-                    formatter={(val) => formatCurrency(val)} 
-                    style={{ fontSize: 10, fill: isDarkMode ? '#cbd5e1' : '#475569', fontWeight: 700 }} 
+                  <LabelList
+                    dataKey="monto"
+                    position="right"
+                    formatter={(val) => formatCurrency(val)}
+                    style={{ fontSize: 10, fill: isDarkMode ? '#cbd5e1' : '#475569', fontWeight: 700 }}
                   />
                 </Bar>
               </BarChart>
@@ -520,16 +500,16 @@ const PeajesDashboard = () => {
                 </defs>
                 <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke={isDarkMode ? 'rgba(255, 255, 255, 0.02)' : 'rgba(0, 0, 0, 0.02)'} />
                 <XAxis type="number" hide />
-                <YAxis 
-                  dataKey="n_bus" 
-                  type="category" 
-                  axisLine={{ stroke: '#475569', strokeWidth: 1 }} 
-                  tickLine={false} 
-                  tick={{fill: isDarkMode ? '#94a3b8' : '#475569', fontSize: 11, fontWeight: 700}}
+                <YAxis
+                  dataKey="n_bus"
+                  type="category"
+                  axisLine={{ stroke: '#475569', strokeWidth: 1 }}
+                  tickLine={false}
+                  tick={{ fill: isDarkMode ? '#94a3b8' : '#475569', fontSize: 11, fontWeight: 700 }}
                   width={60}
                   tickFormatter={(val) => `Bus ${val}`}
                 />
-                <Tooltip 
+                <Tooltip
                   contentStyle={{
                     background: isDarkMode ? 'rgba(15, 23, 42, 0.95)' : 'rgba(255, 255, 255, 0.95)',
                     backdropFilter: 'blur(12px)',
@@ -544,11 +524,11 @@ const PeajesDashboard = () => {
                   formatter={(value) => formatCurrency(value)}
                 />
                 <Bar dataKey="monto" fill="url(#colorTopBuses)" stroke="#8b5cf6" strokeWidth={1} radius={[0, 6, 6, 0]} barSize={20}>
-                  <LabelList 
-                    dataKey="monto" 
-                    position="right" 
-                    formatter={(val) => formatCurrency(val)} 
-                    style={{ fontSize: 10, fill: isDarkMode ? '#cbd5e1' : '#475569', fontWeight: 700 }} 
+                  <LabelList
+                    dataKey="monto"
+                    position="right"
+                    formatter={(val) => formatCurrency(val)}
+                    style={{ fontSize: 10, fill: isDarkMode ? '#cbd5e1' : '#475569', fontWeight: 700 }}
                   />
                 </Bar>
               </BarChart>
@@ -575,15 +555,15 @@ const PeajesDashboard = () => {
                 </defs>
                 <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke={isDarkMode ? 'rgba(255, 255, 255, 0.02)' : 'rgba(0, 0, 0, 0.02)'} />
                 <XAxis type="number" hide />
-                <YAxis 
-                  dataKey="concesionaria" 
-                  type="category" 
-                  axisLine={{ stroke: '#475569', strokeWidth: 1 }} 
-                  tickLine={false} 
-                  tick={{fill: isDarkMode ? '#94a3b8' : '#475569', fontSize: 11, fontWeight: 700}}
+                <YAxis
+                  dataKey="concesionaria"
+                  type="category"
+                  axisLine={{ stroke: '#475569', strokeWidth: 1 }}
+                  tickLine={false}
+                  tick={{ fill: isDarkMode ? '#94a3b8' : '#475569', fontSize: 11, fontWeight: 700 }}
                   width={150}
                 />
-                <Tooltip 
+                <Tooltip
                   contentStyle={{
                     background: isDarkMode ? 'rgba(15, 23, 42, 0.95)' : 'rgba(255, 255, 255, 0.95)',
                     backdropFilter: 'blur(12px)',
@@ -598,11 +578,11 @@ const PeajesDashboard = () => {
                   formatter={(value) => formatCurrency(value)}
                 />
                 <Bar dataKey="monto" fill="url(#colorConcesionarias)" stroke="#10b981" strokeWidth={1} radius={[0, 6, 6, 0]} barSize={25}>
-                  <LabelList 
-                    dataKey="monto" 
-                    position="right" 
-                    formatter={(val) => formatCurrency(val)} 
-                    style={{ fontSize: 11, fill: isDarkMode ? '#cbd5e1' : '#475569', fontWeight: 700 }} 
+                  <LabelList
+                    dataKey="monto"
+                    position="right"
+                    formatter={(val) => formatCurrency(val)}
+                    style={{ fontSize: 11, fill: isDarkMode ? '#cbd5e1' : '#475569', fontWeight: 700 }}
                   />
                 </Bar>
               </BarChart>
@@ -666,17 +646,17 @@ const PeajesDashboard = () => {
                         </div>
                       </td>
                       <td style={{ padding: '1rem 0.75rem' }}>
-                        <span style={{ 
-                          padding: '0.25rem 0.6rem', 
-                          borderRadius: '0.5rem', 
-                          fontSize: '0.72rem', 
+                        <span style={{
+                          padding: '0.25rem 0.6rem',
+                          borderRadius: '0.5rem',
+                          fontSize: '0.72rem',
                           fontWeight: 800,
-                          background: reg.peaje_info?.Concesion?.toUpperCase() === 'RUTA MAIPO' ? 'rgba(59, 130, 246, 0.15)' : 
-                                      reg.peaje_info?.Concesion?.toUpperCase() === 'SURVIAS' ? 'rgba(16, 185, 129, 0.15)' :
-                                      'rgba(148, 163, 184, 0.15)',
-                          color: reg.peaje_info?.Concesion?.toUpperCase() === 'RUTA MAIPO' ? '#3b82f6' : 
-                                 reg.peaje_info?.Concesion?.toUpperCase() === 'SURVIAS' ? '#10b981' :
-                                 'var(--text-secondary)'
+                          background: reg.peaje_info?.Concesion?.toUpperCase() === 'RUTA MAIPO' ? 'rgba(59, 130, 246, 0.15)' :
+                            reg.peaje_info?.Concesion?.toUpperCase() === 'SURVIAS' ? 'rgba(16, 185, 129, 0.15)' :
+                              'rgba(148, 163, 184, 0.15)',
+                          color: reg.peaje_info?.Concesion?.toUpperCase() === 'RUTA MAIPO' ? '#3b82f6' :
+                            reg.peaje_info?.Concesion?.toUpperCase() === 'SURVIAS' ? '#10b981' :
+                              'var(--text-secondary)'
                         }}>
                           {reg.peaje_info?.Concesion || 'Sin Concesión'}
                         </span>
@@ -739,148 +719,185 @@ const PeajesDashboard = () => {
         )}
       </div>
 
-      {/* Upload Modal */}
-      {isUploadModalOpen && (
+      {isUploadOpen && (
         <div style={{
           position: 'fixed',
           top: 0,
           left: 0,
           right: 0,
           bottom: 0,
-          background: 'rgba(0, 0, 0, 0.6)',
+          background: 'rgba(15, 23, 42, 0.6)',
           backdropFilter: 'blur(8px)',
+          WebkitBackdropFilter: 'blur(8px)',
           display: 'flex',
-          alignItems: 'center',
           justifyContent: 'center',
+          alignItems: 'center',
           zIndex: 9999,
-          padding: '1.5rem'
+          padding: '1rem',
         }}>
-          <div className="premium-card animate-slide-up" style={{
+          <div style={{
+            background: isDarkMode ? '#0f172a' : 'white',
+            border: isDarkMode ? '1px solid rgba(255, 255, 255, 0.1)' : '1px solid rgba(0, 0, 0, 0.08)',
+            borderRadius: '1.5rem',
+            padding: '2rem',
             width: '100%',
             maxWidth: '500px',
-            background: isDarkMode ? 'rgba(30, 41, 59, 0.95)' : '#ffffff',
-            boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.25)',
-            border: '1px solid rgba(255, 255, 255, 0.1)',
-            padding: '2rem',
-            borderRadius: '1.5rem',
-            position: 'relative'
+            boxShadow: '0 20px 50px rgba(0, 0, 0, 0.3)',
+            position: 'relative',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '1.5rem',
+            color: 'var(--text-primary)',
           }}>
-            <h3 style={{ color: 'var(--text-primary)', fontSize: '1.25rem', fontWeight: 800, margin: '0 0 0.5rem', display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
-              <FileSpreadsheet size={22} style={{ color: '#3b82f6' }} />
-              Importar Detalle Tag
-            </h3>
-            <p style={{ color: 'var(--text-secondary)', fontSize: '0.8rem', margin: '0 0 1.5rem' }}>
-              Selecciona el archivo Excel (.xlsx/.xls) o CSV (.csv) del detalle de Autopase para cargarlo a la base de datos.
-            </p>
+            <button
+              onClick={() => {
+                setIsUploadOpen(false);
+                setSelectedFile(null);
+                setUploadError('');
+                setUploadSuccess('');
+              }}
+              style={{
+                position: 'absolute',
+                top: '1.25rem',
+                right: '1.25rem',
+                background: 'none',
+                border: 'none',
+                color: 'var(--text-secondary)',
+                cursor: 'pointer',
+                padding: 4,
+              }}
+            >
+              <X size={20} />
+            </button>
 
-            {/* Drag & Drop Area */}
-            {!uploadResult && !uploading && (
-              <div 
-                style={{
-                  border: '2px dashed var(--border-color)',
-                  borderRadius: '1rem',
-                  padding: '2.5rem 1.5rem',
-                  textAlign: 'center',
-                  cursor: 'pointer',
-                  position: 'relative',
-                  background: isDarkMode ? 'rgba(0, 0, 0, 0.1)' : 'rgba(0, 0, 0, 0.02)',
-                  transition: 'all 0.2s'
+            <div>
+              <h3 style={{ margin: 0, fontSize: '1.25rem', fontWeight: 800 }}>Importar Archivo de Tránsitos</h3>
+              <p style={{ margin: '0.25rem 0 0 0', fontSize: '0.85rem', color: 'var(--text-secondary)' }}>
+                Sube el archivo Excel de tránsitos peajes (.xls, .xlsx).
+              </p>
+            </div>
+
+            <div
+              onDragOver={(e) => e.preventDefault()}
+              onDrop={(e) => {
+                e.preventDefault();
+                if (e.dataTransfer.files && e.dataTransfer.files[0]) {
+                  setSelectedFile(e.dataTransfer.files[0]);
+                }
+              }}
+              style={{
+                border: `2px dashed ${selectedFile ? '#10b981' : '#3b82f6'}40`,
+                background: isDarkMode ? 'rgba(30, 41, 59, 0.3)' : 'rgba(241, 245, 249, 0.5)',
+                borderRadius: '1rem',
+                padding: '2.5rem 1.5rem',
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: '0.75rem',
+                cursor: 'pointer',
+                transition: 'all 0.3s ease',
+              }}
+              onClick={() => document.getElementById('peaje-file-input').click()}
+            >
+              <input
+                id="peaje-file-input"
+                type="file"
+                accept=".xls,.xlsx"
+                onChange={(e) => {
+                  if (e.target.files && e.target.files[0]) {
+                    setSelectedFile(e.target.files[0]);
+                  }
                 }}
-                onMouseEnter={(e) => e.currentTarget.style.borderColor = '#3b82f6'}
-                onMouseLeave={(e) => e.currentTarget.style.borderColor = 'var(--border-color)'}
-                onClick={() => document.getElementById('tag-file-input').click()}
-              >
-                <input 
-                  id="tag-file-input"
-                  type="file" 
-                  accept=".csv,.xlsx,.xls" 
-                  onChange={handleFileChange}
-                  style={{ display: 'none' }}
-                />
-                <Upload size={32} style={{ color: '#64748b', marginBottom: '1rem', opacity: 0.7 }} />
-                <p style={{ color: 'var(--text-primary)', fontSize: '0.85rem', fontWeight: 700, margin: '0 0 0.25rem' }}>
-                  {selectedFile ? selectedFile.name : 'Haz clic para seleccionar archivo'}
-                </p>
-                <p style={{ color: 'var(--text-secondary)', fontSize: '0.72rem', margin: 0 }}>
-                  Formatos aceptados: .csv (Autopase), .xlsx, .xls
-                </p>
-              </div>
-            )}
-
-            {/* Loading State */}
-            {uploading && (
-              <div style={{ textAlign: 'center', padding: '3rem 1.5rem' }}>
-                <div style={{ display: 'inline-block', width: '2.5rem', height: '2.5rem', border: '3px solid rgba(59, 130, 246, 0.2)', borderTopColor: '#3b82f6', borderRadius: '50%', animation: 'spin 1s linear infinite', marginBottom: '1.25rem' }} />
-                <p style={{ color: 'var(--text-primary)', fontSize: '0.85rem', fontWeight: 700, margin: '0 0 0.25rem' }}>
-                  Procesando archivo...
-                </p>
-                <p style={{ color: 'var(--text-secondary)', fontSize: '0.72rem', margin: 0 }}>
-                  Esto puede tardar unos segundos según el tamaño del documento.
-                </p>
-              </div>
-            )}
-
-            {/* Success State */}
-            {uploadResult && (
-              <div style={{ padding: '1.5rem 1rem', background: 'rgba(16, 185, 129, 0.1)', border: '1px solid rgba(16, 185, 129, 0.2)', borderRadius: '1rem', marginBottom: '1.5rem', textAlign: 'center' }}>
-                <span style={{ fontSize: '2rem', display: 'block', marginBottom: '0.5rem' }}>🎉</span>
-                <h4 style={{ color: '#10b981', fontSize: '0.9rem', fontWeight: 800, margin: '0 0 0.5rem' }}>
-                  ¡Carga exitosa!
-                </h4>
-                <p style={{ color: 'var(--text-secondary)', fontSize: '0.75rem', margin: '0 0 1rem' }}>
-                  El archivo <strong>{uploadResult.filename}</strong> se importó correctamente.
-                </p>
-                <div style={{ display: 'inline-block', background: 'rgba(16, 185, 129, 0.15)', color: '#10b981', padding: '0.4rem 1rem', borderRadius: '0.75rem', fontSize: '0.72rem', fontWeight: 800 }}>
-                  Filas procesadas: {uploadResult.processed}
+                style={{ display: 'none' }}
+              />
+              <Upload size={36} style={{ color: selectedFile ? '#10b981' : '#3b82f6' }} />
+              {selectedFile ? (
+                <div style={{ textAlign: 'center' }}>
+                  <p style={{ margin: 0, fontSize: '0.9rem', fontWeight: 'bold', color: '#10b981' }}>{selectedFile.name}</p>
+                  <p style={{ margin: '0.15rem 0 0 0', fontSize: '0.75rem', color: 'var(--text-secondary)' }}>
+                    {(selectedFile.size / 1024).toFixed(1)} KB
+                  </p>
                 </div>
-              </div>
-            )}
-
-            {/* Error Message */}
-            {uploadError && (
-              <div style={{ padding: '0.75rem 1rem', background: 'rgba(244, 63, 94, 0.1)', border: '1px solid rgba(244, 63, 94, 0.2)', borderRadius: '0.75rem', color: '#f43f5e', fontSize: '0.75rem', fontWeight: 600, margin: '1rem 0 0', lineHeight: 1.4 }}>
-                ⚠️ {uploadError}
-              </div>
-            )}
-
-            {/* Footer Buttons */}
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.75rem', marginTop: '2rem' }}>
-              <button
-                onClick={handleCloseModal}
-                disabled={uploading}
-                style={{
-                  padding: '0.6rem 1.25rem',
-                  borderRadius: '0.75rem',
-                  border: '1px solid var(--border-color)',
-                  background: 'transparent',
-                  color: 'var(--text-primary)',
-                  fontSize: '0.85rem',
-                  fontWeight: 700,
-                  cursor: 'pointer',
-                  opacity: uploading ? 0.5 : 1
-                }}
-              >
-                {uploadResult ? 'Cerrar' : 'Cancelar'}
-              </button>
-
-              {selectedFile && !uploading && !uploadResult && (
-                <button
-                  onClick={handleUploadSubmit}
-                  style={{
-                    padding: '0.6rem 1.25rem',
-                    borderRadius: '0.75rem',
-                    border: 'none',
-                    background: '#3b82f6',
-                    color: '#ffffff',
-                    fontSize: '0.85rem',
-                    fontWeight: 700,
-                    cursor: 'pointer',
-                    boxShadow: '0 4px 12px rgba(59, 130, 246, 0.3)'
-                  }}
-                >
-                  Confirmar Carga
-                </button>
+              ) : (
+                <div style={{ textAlign: 'center' }}>
+                  <p style={{ margin: 0, fontSize: '0.9rem', fontWeight: 'bold' }}>Arrastra tu archivo aquí o haz clic</p>
+                  <p style={{ margin: '0.15rem 0 0 0', fontSize: '0.75rem', color: 'var(--text-secondary)' }}>
+                    Formatos soportados: Excel (.xls, .xlsx)
+                  </p>
+                </div>
               )}
+            </div>
+
+            {uploadError && (
+              <div style={{
+                background: 'rgba(244, 63, 94, 0.1)',
+                border: '1px solid rgba(244, 63, 94, 0.2)',
+                color: '#f43f5e',
+                padding: '0.75rem 1rem',
+                borderRadius: '0.75rem',
+                fontSize: '0.8rem',
+                fontWeight: 600,
+              }}>
+                {uploadError}
+              </div>
+            )}
+
+            {uploadSuccess && (
+              <div style={{
+                background: 'rgba(16, 185, 129, 0.1)',
+                border: '1px solid rgba(16, 185, 129, 0.2)',
+                color: '#10b981',
+                padding: '0.75rem 1rem',
+                borderRadius: '0.75rem',
+                fontSize: '0.8rem',
+                fontWeight: 600,
+              }}>
+                {uploadSuccess}
+              </div>
+            )}
+
+            <div style={{ display: 'flex', gap: '0.75rem', justifyContent: 'flex-end', marginTop: '0.5rem' }}>
+              <button
+                onClick={() => {
+                  setIsUploadOpen(false);
+                  setSelectedFile(null);
+                  setUploadError('');
+                  setUploadSuccess('');
+                }}
+                style={{
+                  padding: '0.625rem 1.25rem',
+                  borderRadius: '0.75rem',
+                  border: `1px solid ${isDarkMode ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.1)'}`,
+                  background: 'none',
+                  color: 'var(--text-secondary)',
+                  fontWeight: 'bold',
+                  fontSize: '0.85rem',
+                  cursor: 'pointer',
+                }}
+                disabled={isUploading}
+              >
+                Cancelar
+              </button>
+              <button
+                onClick={handleUpload}
+                style={{
+                  padding: '0.625rem 1.5rem',
+                  borderRadius: '0.75rem',
+                  border: 'none',
+                  background: selectedFile && !isUploading ? '#3b82f6' : 'rgba(0,0,0,0.1)',
+                  color: selectedFile && !isUploading ? 'white' : 'var(--text-secondary)',
+                  fontWeight: 'bold',
+                  fontSize: '0.85rem',
+                  cursor: selectedFile && !isUploading ? 'pointer' : 'not-allowed',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '0.5rem',
+                }}
+                disabled={!selectedFile || isUploading}
+              >
+                {isUploading ? 'Subiendo...' : 'Subir Archivo'}
+              </button>
             </div>
           </div>
         </div>

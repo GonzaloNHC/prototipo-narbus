@@ -107,7 +107,13 @@ const VACATION_TYPE_LABELS = {
   partial: 'VACACIONES PARCIALES'
 };
 
-const getTodayDate = () => new Date().toISOString().slice(0, 10);
+const getTodayDate = () => {
+  const d = new Date();
+  const year = d.getFullYear();
+  const month = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+};
 
 const parseVacationDetails = (value) => {
   if (!value) return {};
@@ -547,8 +553,13 @@ const PagovacacionesDashboard = ({ initialTable = 'employees', title = 'Pago Vac
 
   const formatShortDate = (value) => {
     if (!value) return '-';
+    const strVal = String(value).trim();
+    if (/^\d{4}-\d{2}-\d{2}$/.test(strVal)) {
+      const [year, month, day] = strVal.split('-');
+      return `${day}/${month}/${year}`;
+    }
     const date = new Date(value);
-    if (Number.isNaN(date.getTime())) return String(value).slice(0, 10);
+    if (Number.isNaN(date.getTime())) return strVal.slice(0, 10);
     return new Intl.DateTimeFormat('es-CL', { day: '2-digit', month: '2-digit', year: 'numeric' }).format(date);
   };
 

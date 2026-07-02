@@ -32,20 +32,16 @@ export const getPeajesRegistros = async (params) => {
     }
 };
 
-export const uploadTagPeajes = async (file) => {
+export const uploadPeajesRutaMaipo = async (formData) => {
     try {
-        const formData = new FormData();
-        formData.append('file', file);
-        const token = localStorage.getItem('token');
-        const response = await axios.post(`${API_URL}/api/v1/peajes/upload-tag`, formData, {
+        const response = await axios.post(`${API_URL}/api/v1/peajes/ruta-maipo/upload`, formData, {
             headers: {
-                'Content-Type': 'multipart/form-data',
-                ...(token ? { Authorization: `Bearer ${token}` } : {})
+                'Content-Type': 'multipart/form-data'
             }
         });
         return response.data;
     } catch (error) {
-        console.error('Error uploading tag file:', error);
+        console.error('Error uploading peajes file:', error);
         throw error;
     }
 };

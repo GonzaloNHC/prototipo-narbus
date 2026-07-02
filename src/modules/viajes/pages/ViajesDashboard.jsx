@@ -1955,6 +1955,7 @@ const ViajesDashboard = () => {
                       />
                       <YAxis axisLine={{ stroke: '#475569', strokeWidth: 1 }} tickLine={false} tick={{ fill: isDarkMode ? '#94a3b8' : '#475569', fontSize: 10 }} />
                       <Tooltip
+                        wrapperStyle={{ zIndex: 9999 }}
                         cursor={{ fill: isDarkMode ? 'rgba(255,255,255,0.03)' : 'rgba(0,0,0,0.02)' }}
                         contentStyle={{
                           background: isDarkMode ? 'rgba(15, 23, 42, 0.95)' : 'rgba(255, 255, 255, 0.95)',
@@ -1992,6 +1993,7 @@ const ViajesDashboard = () => {
                         tickFormatter={(value) => comparisonMetric === 'ocupacion' ? `${value}%` : value}
                       />
                       <Tooltip
+                        wrapperStyle={{ zIndex: 9999 }}
                         cursor={{ fill: isDarkMode ? 'rgba(255,255,255,0.03)' : 'rgba(0,0,0,0.02)' }}
                         contentStyle={{
                           background: isDarkMode ? 'rgba(15, 23, 42, 0.95)' : 'rgba(255, 255, 255, 0.95)',
