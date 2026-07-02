@@ -31,3 +31,21 @@ export const getPeajesRegistros = async (params) => {
         throw error;
     }
 };
+
+export const uploadTagPeajes = async (file) => {
+    try {
+        const formData = new FormData();
+        formData.append('file', file);
+        const token = localStorage.getItem('token');
+        const response = await axios.post(`${API_URL}/api/v1/peajes/upload-tag`, formData, {
+            headers: {
+                'Content-Type': 'multipart/form-data',
+                ...(token ? { Authorization: `Bearer ${token}` } : {})
+            }
+        });
+        return response.data;
+    } catch (error) {
+        console.error('Error uploading tag file:', error);
+        throw error;
+    }
+};

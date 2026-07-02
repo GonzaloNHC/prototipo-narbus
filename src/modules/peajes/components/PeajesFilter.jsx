@@ -36,7 +36,8 @@ const YEARS = Array.from({ length: 5 }, (_, i) => (new Date().getFullYear() - i)
 const PeajesFilter = ({ 
   empresas, selectedEmpresa, onEmpresaChange, 
   selectedYear, onYearChange,
-  selectedMonth, onMonthChange 
+  selectedMonth, onMonthChange,
+  concesionarias = [], selectedConcesionaria, onConcesionariaChange
 }) => {
   const { isDarkMode } = useTheme();
 
@@ -83,6 +84,24 @@ const PeajesFilter = ({
             ))}
           </select>
           <Filter size={16} style={{ position: 'absolute', left: '1rem', top: '50%', transform: 'translateY(-50%)', color: '#3b82f6' }} />
+        </div>
+      </div>
+
+      {/* Concesionaria Filter */}
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem', minWidth: '180px' }}>
+        <span style={{ color: 'var(--text-secondary)', fontSize: '0.65rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.1em' }}>Concesionaria</span>
+        <div style={{ position: 'relative' }}>
+          <select 
+            value={selectedConcesionaria || ''} 
+            onChange={(e) => onConcesionariaChange(e.target.value)} 
+            style={{ ...INPUT_STYLE(isDarkMode), paddingLeft: '2.5rem', appearance: 'none' }} 
+          >
+            <option value="">Todas</option>
+            {concesionarias.map(concesion => (
+              <option key={concesion} value={concesion}>{concesion}</option>
+            ))}
+          </select>
+          <Filter size={16} style={{ position: 'absolute', left: '1rem', top: '50%', transform: 'translateY(-50%)', color: '#10b981' }} />
         </div>
       </div>
 
