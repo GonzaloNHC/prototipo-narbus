@@ -7,7 +7,7 @@ import {
   ResponsiveContainer, Legend, Cell, LabelList
 } from 'recharts';
 import { useTheme } from '../../../context/ThemeContext';
-import { getPeajesStats, uploadPeajesRutaMaipo } from '../services/peajesService';
+import { getPeajesStats, uploadPeajesRutaMaipo, getPeajesRegistros } from '../services/peajesService';
 import PeajesFilter from '../components/PeajesFilter';
 import PageTitle from '../../../components/ui/PageTitle';
 
@@ -53,6 +53,16 @@ const PeajesDashboard = () => {
   const [selectedYear, setSelectedYear] = useState(new Date().getFullYear().toString());
   const [selectedMonth, setSelectedMonth] = useState('');
   const [stats, setStats] = useState(null);
+
+  // Concesionaria States
+  const [concesionarias, setConcesionarias] = useState([]);
+  const [selectedConcesionaria, setSelectedConcesionaria] = useState('');
+
+  // Detailed Transits States
+  const [registros, setRegistros] = useState([]);
+  const [registrosLoading, setRegistrosLoading] = useState(false);
+  const [registrosPage, setRegistrosPage] = useState(1);
+  const registrosLimit = 15;
   const [isUploadOpen, setIsUploadOpen] = useState(false);
   const [selectedFile, setSelectedFile] = useState(null);
   const [isUploading, setIsUploading] = useState(false);
